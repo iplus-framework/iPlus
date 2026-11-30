@@ -770,8 +770,20 @@ namespace gip.core.datamodel
                     // A direct Owner.Style/Owner.Theme property always styles its owner, including
                     // when TargetType names a compatible base type. For properties such as
                     // GraphEdgeStyle, which target another object type, keep setters in the theme.
+                    bool isDirectOwnerStyle = IsDirectOwnerStyleProperty(ownerElement, styleProperty);
+                    if (isDirectOwnerStyle)
+                    {
+                        foreach (var keyAttribute in controlTheme.Attributes
+                            .OfType<XmlAttribute>()
+                            .Where(a => string.Equals(a.LocalName, "Key", StringComparison.OrdinalIgnoreCase))
+                            .ToList())
+                        {
+                            controlTheme.RemoveAttributeNode(keyAttribute);
+                        }
+                    }
+
                     var targetTypeAttr = controlTheme.GetAttribute("TargetType");
-                    bool targetsOwner = IsDirectOwnerStyleProperty(ownerElement, styleProperty) ||
+                    bool targetsOwner = isDirectOwnerStyle ||
                                         string.IsNullOrEmpty(targetTypeAttr) ||
                                         OwnerMatchesTargetType(ownerElement, targetTypeAttr);
 
@@ -5026,6 +5038,10 @@ namespace gip.core.datamodel
             // "VBDataGrid.Columns", so a plain replace would corrupt already-prefixed
             // property elements (vb:VBDataGrid.Columns -> vb:VBvb:VBDataGrid.Columns).
             (@"(?<!vb:VB)(?<!VB)DataGrid\.Columns", "vb:VBDataGrid.Columns", true),
+            // Resources is inherited by VBDataGrid, but the package DataGrid type can be
+            // resolved through a colliding default-namespace type. Qualify the property
+            // owner explicitly just like Columns so XamlX uses VBDataGrid in all builds.
+            (@"(?<!vb:VB)(?<!VB)DataGrid\.Resources", "vb:VBDataGrid.Resources", true),
             // Avalonia's DataGrid does not have an ItemsPanel property (it does not derive
             // from ItemsControl; row virtualization is built in). Strip the property element
             // including its content, in both unprefixed (WPF) and prefixed forms.

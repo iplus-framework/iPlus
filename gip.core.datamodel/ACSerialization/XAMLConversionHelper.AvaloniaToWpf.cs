@@ -143,6 +143,7 @@ namespace gip.core.datamodel
             (@"IsVisible=""\{Binding\s+([^""]*?),\s*Converter=\{x:Static vb:ConverterControlModesVisibility\.Current\}\}""", "Visibility=\"{Binding $1, Converter={vb:ConverterControlModesVisibility}}\"", true),
 
             // --- iPlus-specific reverse rules ---
+            ("vb:VBDataGrid.Resources", "DataGrid.Resources", false),
             ("vb:VBDataGrid.Columns", "DataGrid.Columns", false),
             ("vb:VBDataGrid.RowDetailsTemplate", "DataGrid.RowDetailsTemplate", false),
             ("vb:VBGridViewColumn.CellTemplate", "GridViewColumn.CellTemplate", false),
