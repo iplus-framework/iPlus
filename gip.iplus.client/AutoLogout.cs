@@ -6,8 +6,9 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
 using gip.core.datamodel;
+using gip.core.autocomponent;
 
-namespace gip.core.autocomponent
+namespace gip.iplus.client
 {
     /// <summary>
     /// Automatic logout of the logged in user after a period of inactivity (no mouse, keyboard, touch or stylus input).
