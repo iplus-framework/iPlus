@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Configuration;
 using System.Data;
@@ -220,6 +220,7 @@ namespace gip.iplus.client
                 Application.Current.MainWindow = new Masterpage();
                 UpdateLicenseTitle();
                 Application.Current.MainWindow.Show();
+                AutoLogout.Init();
             });
         }
 
@@ -265,6 +266,7 @@ namespace gip.iplus.client
                 && ACRoot.SRoot.Environment.License != null)
                 ACRoot.SRoot.Environment.License.PropertyChanged -= License_PropertyChanged;
             base.OnExit(e);
+            AutoLogout.OnExit();
         }
 
         #endregion
