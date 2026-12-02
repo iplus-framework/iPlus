@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <BuildAndroidTargetFramework Condition="'$(BuildAndroidTargetFramework)' == '' and !$([MSBuild]::IsOSPlatform('Windows'))">true</BuildAndroidTargetFramework>
     <BuildAndroidTargetFramework Condition="'$(BuildAndroidTargetFramework)' == ''">false</BuildAndroidTargetFramework>

@@ -226,6 +226,7 @@ namespace gip.iplus.client
 
                 if (loginWindow != null && loginWindow.IsVisible)
                     loginWindow.Close();
+                AutoLogout.Init();
             });
         }
 
@@ -272,6 +273,7 @@ namespace gip.iplus.client
                 && ACRoot.SRoot.Environment.License != null)
                 ACRoot.SRoot.Environment.License.PropertyChanged -= License_PropertyChanged;
             base.OnExit(e);
+            AutoLogout.OnExit();
         }
 
         #endregion
