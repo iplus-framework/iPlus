@@ -3477,6 +3477,10 @@ namespace gip.core.autocomponent
                 dummyACClassDesign.ACIdentifier = Const.UnknownDesign;
                 dummyACClassDesign.ACCaptionTranslation = "en{'Unknown Design'}de{'Unbekannte Eigenschaft'}";
                 dummyACClassDesign.ACKind = Global.ACKinds.TACUndefined;
+                dummyACClassDesign.XMLDesign = "<?xml version=\"1.0\" encoding=\"utf-16\"?>\n<ContentControl xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\"></ContentControl>";
+                dummyACClassDesign.XMLDesign2 = "<?xml version=\"1.0\" encoding=\"utf-16\"?>\n<ContentControl xmlns=\"https://github.com/avaloniaui\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\"></ContentControl>";
+                dummyACClassDesign.XMLDesignUpdateDate = DateTime.Now;
+                dummyACClassDesign.XMLDesign2UpdateDate = dummyACClassDesign.XMLDesignUpdateDate;
                 if (dummyACClassDesign.EntityState == EntityState.Detached)
                     _Database.ACClassDesign.Add(dummyACClassDesign);
             }
