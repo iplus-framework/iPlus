@@ -27,6 +27,7 @@ using System.Windows;
 using System.Windows.Markup;
 using System.Windows.Input;
 using System.Data.Objects.SqlClient;
+using System.Xml.Linq;
 
 namespace gip.bso.iplus
 {
@@ -34,9 +35,20 @@ namespace gip.bso.iplus
     /// BSOVBVisualCenter dient der Visualisierung
     /// </summary>
     [ACClassInfo(Const.PackName_VarioSystem, "en{'Visualisation'}de{'Visualisierung'}", Global.ACKinds.TACBSO, Global.ACStorableTypes.NotStorable, true, true)]
-    public class BSOVisualisationStudio : ACBSO, IACComponentDesignManagerHost, IACBSOAlarmPresenter
+    public class BSOVisualisationStudio : ACBSO, IACComponentDesignManagerHost, IACBSOAlarmPresenter, IVBSerialize
     {
         public const string BSOClassName = "BSOVisualisationStudio";
+
+        /// <summary>
+        /// Saves this instance's current picture in its VBDesign frozen-layout entry.
+        /// </summary>
+        public void AddSerializableAttributes(XElement xElement)
+        {
+            if (CurrentVisualisation == null)
+                return;
+            xElement.Add(new XAttribute("AutoStartACCommand", "!" + nameof(DesignOpen)));
+            xElement.Add(new XAttribute("AutoStartACCommandParameter", CurrentVisualisation.ACIdentifier));
+        }
 
         #region private members
         /// <summary>
@@ -816,12 +828,15 @@ namespace gip.bso.iplus
         [ACMethodInfo("NavigateToDesign", "", 491)]
         public void DesignOpen(string Parameter)
         {
-            ACClassDesign designItem = VisualisationList.FirstOrDefault(x => x.ACIdentifier == Parameter);
+            ACClassDesign designItem = VisualisationList?.FirstOrDefault(x => x.ACIdentifier == Parameter);
             if (designItem != null)
             {
                 SelectedVisualisation = designItem;
                 CurrentVisualisation = designItem;
             }
+            else
+                Messages.LogWarning(nameof(BSOVisualisationStudio), nameof(DesignOpen),
+                    String.Format("Visualisation '{0}' was not found for {1}.", Parameter, GetACUrl()));
         }
 
         [ACMethodInteraction("", "en{'Set as start diagram'}de{'Als Startbild setzen'}", 400, true, "SelectedVisualisation")]
