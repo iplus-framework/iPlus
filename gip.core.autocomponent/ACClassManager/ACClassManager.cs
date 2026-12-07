@@ -3046,7 +3046,6 @@ namespace gip.core.autocomponent
                 dummyACClassProperty.ACIdentifier = Const.UnknownProperty;
                 dummyACClassProperty.ACCaptionTranslation = "en{'Unknown Property'}de{'Unbekannte Eigenschaft'}";
                 dummyACClassProperty.ACKind = Global.ACKinds.TACUndefined;
-                dummyACClassDesign.XMLDesign = "<?xml version=\"1.0\" encoding=\"utf-16\"?>\n<ContentControl xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\"></ContentControl>";
                 dummyACClassProperty.ValueTypeACClass = GetCheckedAssemblyACClass(TypeAnalyser._TypeName_Boolean);
                 if (dummyACClassProperty.ValueTypeACClass == null)
                     dummyACClassProperty.ValueTypeACClass = _Database.ACClass.Where(c => c.AssemblyQualifiedName.StartsWith(TypeAnalyser._TypeName_Boolean)).FirstOrDefault();
@@ -3081,6 +3080,7 @@ namespace gip.core.autocomponent
                 dummyACClassDesign.ACIdentifier = Const.UnknownDesign;
                 dummyACClassDesign.ACCaptionTranslation = "en{'Unknown Design'}de{'Unbekannte Eigenschaft'}";
                 dummyACClassDesign.ACKind = Global.ACKinds.TACUndefined;
+                dummyACClassDesign.XMLDesign = "<?xml version=\"1.0\" encoding=\"utf-16\"?>\n<ContentControl xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\"></ContentControl>";
             }
 
             try
