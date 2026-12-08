@@ -240,9 +240,17 @@ namespace gip.core.autocomponent
                     containerType = Global.VBDesignContainer.ModalDialog;
                     //containerType = Global.VBDesignContainer.DockableWindow;
 
+                // In touch mode the control dialog is pinned to the right side instead of floating
+                Global.VBDesignDockState dockState = Global.VBDesignDockState.FloatingWindow;
+                IVBGui gui = FindGui("VBDockingManager") as IVBGui;
+                if (gui == null)
+                    gui = (ParentACComponent as ACComponent)?.GetGUI();
+                if (gui != null && gui.IsTouchScreenMode)
+                    dockState = Global.VBDesignDockState.Docked;
+
                 await ShowWindowAsync(this, acClassDesignName, true,
                     containerType,
-                    Global.VBDesignDockState.FloatingWindow,
+                    dockState,
                     Global.VBDesignDockPosition.Right);
             }
             

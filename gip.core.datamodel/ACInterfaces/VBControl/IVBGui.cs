@@ -86,6 +86,13 @@ namespace gip.core.datamodel
         void CloseTopDialog();
 
         /// <summary>
+        /// Determines whether the client runs in touch screen mode (checkbox on login).
+        /// Implemented by GUI containers that have access to the client settings;
+        /// default is false so that implementers without touch-mode support stay valid.
+        /// </summary>
+        bool IsTouchScreenMode => false;
+
+        /// <summary>
         /// Gets the dialog stack.
         /// </summary>
         /// <value>The dialog stack.</value>

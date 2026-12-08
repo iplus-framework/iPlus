@@ -35,6 +35,9 @@ public partial class App : Application
     public static App _GlobalApp = null;
     public static Func<IWPFServices> WpfServicesFactory { get; set; }
     public static Func<IEnumerable<IExternalLoginProvider>> ExternalLoginProvidersFactory { get; set; }
+    // Optional hook (e.g. AutoLogout.Init of the desktop client) that is invoked on the UI thread
+    // after the MainWindow was created and shown.
+    public static Action AfterMainWindowShown { get; set; }
     private LoginWindow _LoginWindow = null;
     private LoginView _LoginView = null;
     private Settings _AppSettings = null;
@@ -198,9 +201,12 @@ public partial class App : Application
                         if (ACRoot.SRoot != null)
                         {
                             var mainWindow = new MainWindow();
-                            UpdateLicenseTitle(mainWindow);
-                            desktop.MainWindow = mainWindow;
-                            desktop.MainWindow.Show();
+                                UpdateLicenseTitle(mainWindow);
+                                desktop.MainWindow = mainWindow;
+                                desktop.MainWindow.Show();
+
+                                // A hook must never break the startup (e.g. AutoLogout.Init of the desktop client).
+                                try { AfterMainWindowShown?.Invoke(); } catch { }
                         }
                         else
                         {

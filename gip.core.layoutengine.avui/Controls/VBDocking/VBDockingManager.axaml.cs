@@ -460,6 +460,11 @@ namespace gip.core.layoutengine.avui
             await ShowVBDesignAsync(vbDesign, tools2Unpin, acCaption);
         }
 
+        public bool IsTouchScreenMode
+        {
+            get { return ControlManager.TouchScreenMode; }
+        }
+
         [ACMethodInfo("", "en{'Show Layout'}de{'Layout'}", 9999)]
         public void ShowWindow(IACComponent forObject, string acClassDesignName, bool isClosableBSORoot, Global.VBDesignContainer containerType, Global.VBDesignDockState dockState,
             Global.VBDesignDockPosition dockPosition, Global.ControlModes ribbonVisibility, Global.ControlModes closeButtonVisibility = Global.ControlModes.Enabled)
@@ -474,6 +479,8 @@ namespace gip.core.layoutengine.avui
             VBDockingManager.SetIsCloseableBSORoot(vbDesign, isClosableBSORoot);
             VBDockingManager.SetRibbonBarVisibility(vbDesign, ribbonVisibility);
             VBDockingManager.SetCloseButtonVisibility(vbDesign, closeButtonVisibility);
+            if (ControlManager.TouchScreenMode && dockState == Global.VBDesignDockState.Docked)
+                VBDockingManager.SetDisableDockingOnClick(vbDesign, true);
 
             //VBDockingManager.SetWindowSize(vbDesign, defaultWindowSize);
             VBDesignList.Add(vbDesign);
@@ -494,6 +501,8 @@ namespace gip.core.layoutengine.avui
             VBDockingManager.SetIsCloseableBSORoot(vbDesign, isClosableBSORoot);
             VBDockingManager.SetRibbonBarVisibility(vbDesign, ribbonVisibility);
             VBDockingManager.SetCloseButtonVisibility(vbDesign, closeButtonVisibility);
+            if (ControlManager.TouchScreenMode && dockState == Global.VBDesignDockState.Docked)
+                VBDockingManager.SetDisableDockingOnClick(vbDesign, true);
 
             //VBDockingManager.SetWindowSize(vbDesign, defaultWindowSize);
             VBDesignList.Add(vbDesign);

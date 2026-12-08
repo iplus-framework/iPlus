@@ -1000,6 +1000,15 @@ namespace gip.core.layoutengine
                                     break;
                                 }
                             }
+
+                            // Klicks auf eine Schaltfläche dürfen nicht als Auswahl-Klick (z.B. für den Steuerungsdialog)
+                            // interpretiert werden, sonst wird der Click der Schaltfläche durch die Auswahl-Behandlung verschluckt.
+                            // Ausnahme: Die Schaltfläche wurde per IsSelectable=True explizit als selektierbar markiert.
+                            if (elementInVisualTree is VBButton)
+                            {
+                                selectableElement = null;
+                                break;
+                            }
                         }
                     }
 
