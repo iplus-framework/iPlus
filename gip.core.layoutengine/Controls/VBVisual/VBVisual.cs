@@ -1361,9 +1361,9 @@ namespace gip.core.layoutengine
                 uiElement = Layoutgenerator.LoadLayout(ACClassDesign, ContextACObject == null ? ContentACObject : ContextACObject, BSOACComponent, ACClassDesign.ACIdentifier);
             else if (ACClassDesign != null && !string.IsNullOrEmpty(ACClassDesign.XMLDesign) && !ACClassDesign.IsResourceStyle)
                 uiElement = Layoutgenerator.LoadLayout(ACClassDesign.XMLDesign, ContextACObject == null ? ContentACObject : ContextACObject, BSOACComponent, ACClassDesign.ACIdentifier);
-            else
+
+            if (uiElement == null)
             {
-                // Im Fehlerfall
                 ContentControl contentControl = new ContentControl();
                 ResourceDictionary dict = new ResourceDictionary();
                 dict.Source = new Uri("/gip.core.layoutengine;Component/Controls/VBRibbon/Icons/Design.xaml", UriKind.Relative);

@@ -5,6 +5,8 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Markup.Xaml.Styling;
+using Avalonia.Styling;
 using gip.core.datamodel;
 using gip.core.layoutengine.avui.Helperclasses;
 using gip.ext.design.avui;
@@ -1257,10 +1259,16 @@ namespace gip.core.layoutengine.avui
             Visual uiElement = null;
             if (ACClassDesign != null && (!string.IsNullOrEmpty(ACClassDesign.XMLDesign) || !string.IsNullOrEmpty(ACClassDesign.XMLDesign2)))
                 uiElement = Layoutgenerator.LoadLayout(ACClassDesign, ContextACObject == null ? ContentACObject : ContextACObject, BSOACComponent, ACClassDesign.ACIdentifier);
-            else
+
+            if (uiElement == null)
             {
-                // Im Fehlerfall
                 ContentControl contentControl = new ContentControl();
+                ResourceInclude designResources = new ResourceInclude((Uri)null)
+                {
+                    Source = new Uri("avares://gip.core.layoutengine.avui/Controls/VBRibbon/Icons/Design.axaml")
+                };
+                if (designResources.TryGetResource("IconDesignStyle", null, out object resource))
+                    contentControl.Theme = resource as ControlTheme;
                 uiElement = contentControl;
             }
 
