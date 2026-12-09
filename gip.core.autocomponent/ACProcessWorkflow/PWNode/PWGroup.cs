@@ -463,7 +463,7 @@ namespace gip.core.autocomponent
 
                 var tempModules = ApplicationManager.ACCompTypeDict.GetComponentsOfType<PAProcessModule>(processModuleType);
                 if (tempModules != null && tempModules.Any())
-                    possibleModuleList = tempModules.Where(c => c.ComponentClass.IsDerivedClassFrom(refPAACClass)).ToArray();
+                    possibleModuleList = tempModules.Where(c => c.ComponentClass.IsDerivedClassFrom(refPAACClass)).OrderBy(c => c.ACIdentifier).ToArray();
                 else
                     possibleModuleList = new PAProcessModule[0];
 
