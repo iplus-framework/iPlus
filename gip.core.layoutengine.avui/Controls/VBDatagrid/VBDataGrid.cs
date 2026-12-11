@@ -681,11 +681,13 @@ namespace gip.core.layoutengine.avui
                 }
 
                 string vbContent = null;
-                UpdateACContentList(GetNearestContainer(visual, ref vbContent), vbContent);
-                if (cell != null)
-                {
-                    UpdateACContentList(cell, vbContent);
-                }
+                Control nearestContainer = GetNearestContainer(visual, ref vbContent);
+
+                // Merkt die Zelle, auf welche die rechte Maustaste geklickt wurde (für "Copy cell to clipboard")
+                cell = nearestContainer as DataGridCell;
+                _RightClickedCell = cell;
+
+                UpdateACContentList(nearestContainer, vbContent);
 
                 Point point = e.GetPosition(this);
                 ACActionMenuArgs actionArgs = new ACActionMenuArgs(this, point.X, point.Y, Global.ElementActionType.ContextMenu);
@@ -1136,8 +1138,13 @@ namespace gip.core.layoutengine.avui
 
         private Control GetNearestContainer(Visual element, ref string vbContent)
         {
-            // This needs to be implemented based on Avalonia's DataGrid structure
-            // For now, return null as placeholder
+            Visual current = element;
+            while (current != null)
+            {
+                if (current is DataGridCell || current is DataGridColumnHeader || current is DataGridCellsPresenter)
+                    return current as Control;
+                current = current.GetVisualParent();
+            }
             return null;
         }
 

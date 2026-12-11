@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Collections;
 using Avalonia.Controls;
+using Avalonia.Data;
 using Avalonia.Input.Platform;
 using ClosedXML.Excel;
 using gip.core.datamodel;
@@ -148,6 +149,60 @@ namespace gip.core.layoutengine.avui
                     datamodel.Database.Root.Messages.LogException("VBDataGrid", "CopyToClipboard", msg);
             }
             _CopyToClipboard = false;
+        }
+
+        /// <summary>
+        /// Copies the content of the cell on which the context menu was opened to the clipboard.
+        /// </summary>
+        /// <summary xml:lang="de">
+        /// Kopiert den Inhalt der Zelle, auf welche die rechte Maustaste geklickt wurde, in die Zwischenablage.
+        /// </summary>
+        [ACMethodInteraction("", "en{'Copy cell to clipboard'}de{'Zelle in Zwischenablage kopieren'}", (short)102, false)]
+        public virtual void CopyCellToClipboard()
+        {
+            try
+            {
+                DataGridCell cell = _RightClickedCell;
+                object item = cell?.DataContext;
+                DataGridColumn column = cell?.OwningColumn;
+                if (item == null || column == null || item is DataGridCollectionViewGroup)
+                    return;
+
+                object content = GetCellValue(column, item);
+                IClipboard clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+                if (clipboard == null)
+                    return;
+                if (content != null)
+                    clipboard.SetTextAsync(content.ToString());
+                else
+                    clipboard.ClearAsync();
+            }
+            catch (Exception e)
+            {
+                string msg = e.Message;
+                if (e.InnerException != null && e.InnerException.Message != null)
+                    msg += " Inner:" + e.InnerException.Message;
+
+                if (datamodel.Database.Root != null && datamodel.Database.Root.Messages != null && datamodel.Database.Root.InitState == ACInitState.Initialized)
+                    datamodel.Database.Root.Messages.LogException("VBDataGrid", "CopyCellToClipboard", msg);
+            }
+        }
+
+        /// <summary>
+        /// Evaluates the clipboard content binding of a column for the given item.
+        /// Mirrors DataGridColumn.GetCellValue, which is internal in the DataGrid assembly.
+        /// </summary>
+        private object GetCellValue(DataGridColumn column, object item)
+        {
+            BindingBase binding = column.ClipboardContentBinding;
+            if (binding == null)
+                return null;
+            ContentControl contentControl = new ContentControl();
+            contentControl.DataContext = item;
+            IDisposable subscription = contentControl.Bind(ContentControl.ContentProperty, binding);
+            object content = contentControl.GetValue(ContentControl.ContentProperty);
+            subscription.Dispose();
+            return content;
         }
 
         private class ExportColumn

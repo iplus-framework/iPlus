@@ -887,6 +887,8 @@ namespace gip.core.layoutengine.avui
 
         #region Clipboard
         private bool _CopyToClipboard = false;
+        // Merkt die Zelle, auf welche die rechte Maustaste geklickt wurde (für "Copy cell to clipboard")
+        private DataGridCell _RightClickedCell = null;
         #endregion
     }
 
