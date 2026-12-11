@@ -276,6 +276,8 @@ namespace gip.core.communication
         {
             if (!acMethod.IsValid())
                 return false;
+            if (ConnectionDisabled)
+                return false;
             if (Client == null)
                 return false;
             return true;
@@ -284,7 +286,7 @@ namespace gip.core.communication
         [ACMethodInfo("", "en{'GET'}de{'GET'}", 201, false)]
         public WSResponse<string> CallGET(string uri, bool isAbsoluteUri)
         {
-            if (!IsEnabledDisConnect())
+            if (ConnectionDisabled || !IsEnabledDisConnect())
                 return new WSResponse<string>(null, new Msg(eMsgLevel.Error, "Disconnected"));
             Uri callUri = isAbsoluteUri ? new Uri(uri) : GetUri(uri);
             return Get(callUri);
@@ -293,7 +295,7 @@ namespace gip.core.communication
         [ACMethodInfo("", "en{'POST'}de{'POST'}", 202, false)]
         public WSResponse<string> CallPOST(string uri, bool isAbsoluteUri, string content, string mediaType)
         {
-            if (!IsEnabledDisConnect())
+            if (ConnectionDisabled || !IsEnabledDisConnect())
                 return new WSResponse<string>(null, new Msg(eMsgLevel.Error, "Disconnected"));
             if (String.IsNullOrEmpty(content))
                 return new WSResponse<string>(null, new Msg(eMsgLevel.Error, "Request is Empty"));
@@ -392,11 +394,15 @@ namespace gip.core.communication
 
         public override bool Connect()
         {
+            if (ConnectionDisabled)
+                return true;
             return InitSession();
         }
 
         public override bool IsEnabledConnect()
         {
+            if (ConnectionDisabled)
+                return false;
             return IsEnabledInitSession();
         }
 
@@ -443,7 +449,7 @@ namespace gip.core.communication
 
         public WSResponse<string> Get(Uri uri)
         {
-            if (Client == null)
+            if (Client == null || ConnectionDisabled)
                 return new WSResponse<string>(null, new Msg(eMsgLevel.Error, "Disconnected"));
 
             try
@@ -483,7 +489,7 @@ namespace gip.core.communication
 
         public WSResponse<TResult> Get<TResult>(Uri uri)
         {
-            if (Client == null)
+            if (Client == null || ConnectionDisabled)
                 return new WSResponse<TResult>(default(TResult), new Msg(eMsgLevel.Error, "Disconnected"));
             try
             {
@@ -533,7 +539,7 @@ namespace gip.core.communication
             try
             {
                 HttpClient client = Client;
-                if (client == null)
+                if (client == null || ConnectionDisabled)
                     return await Task.FromResult(new WSResponse<string>(new Msg(eMsgLevel.Error, "Disconnected")));
                 if (AuthenticationType?.ToUpper() == "DIGEST")
                 {
@@ -592,7 +598,7 @@ namespace gip.core.communication
             try
             {
                 HttpClient client = Client;
-                if (client == null)
+                if (client == null || ConnectionDisabled)
                     return await Task.FromResult(new WSResponse<TResult>(new Msg(eMsgLevel.Error, "Disconnected")));
                 if (AuthenticationType?.ToUpper() == "DIGEST")
                 {
@@ -666,7 +672,7 @@ namespace gip.core.communication
 
         public WSResponse<string> Post(StringContent content, Uri uri)
         {
-            if (Client == null)
+            if (Client == null || ConnectionDisabled)
                 return new WSResponse<string>(null, new Msg(eMsgLevel.Error, "Disconnected"));
 
             try
@@ -713,7 +719,7 @@ namespace gip.core.communication
 
         public WSResponse<TResult> Post<TResult>(StringContent content, Uri uri)
         {
-            if (Client == null)
+            if (Client == null || ConnectionDisabled)
                 return new WSResponse<TResult>(default(TResult), new Msg(eMsgLevel.Error, "Disconnected"));
             try
             {
@@ -753,7 +759,7 @@ namespace gip.core.communication
 
         public WSResponse<TResult> Post<TResult, TParam>(TParam item, Uri uri)
         {
-            if (Client == null)
+            if (Client == null || ConnectionDisabled)
                 return new WSResponse<TResult>(default(TResult), new Msg(eMsgLevel.Error, "Disconnected"));
             try
             {
@@ -863,7 +869,7 @@ namespace gip.core.communication
 
         public WSResponse<string> Put(StringContent content, Uri uri)
         {
-            if (Client == null)
+            if (Client == null || ConnectionDisabled)
                 return new WSResponse<string>(null, new Msg(eMsgLevel.Error, "Disconnected"));
             try
             {
@@ -903,7 +909,7 @@ namespace gip.core.communication
 
         public WSResponse<TResult> Put<TResult>(StringContent content, Uri uri)
         {
-            if (Client == null)
+            if (Client == null || ConnectionDisabled)
                 return new WSResponse<TResult>(default(TResult), new Msg(eMsgLevel.Error, "Disconnected"));
             try
             {
@@ -943,7 +949,7 @@ namespace gip.core.communication
 
         public WSResponse<TResult> Put<TResult, TParam>(TParam item, Uri uri)
         {
-            if (Client == null)
+            if (Client == null || ConnectionDisabled)
                 return new WSResponse<TResult>(default(TResult), new Msg(eMsgLevel.Error, "Disconnected"));
             try
             {
@@ -1048,7 +1054,7 @@ namespace gip.core.communication
 
         public WSResponse<string> Delete(Uri uri)
         {
-            if (Client == null)
+            if (Client == null || ConnectionDisabled)
                 return new WSResponse<string>(null, new Msg(eMsgLevel.Error, "Disconnected"));
             try
             {
@@ -1069,7 +1075,7 @@ namespace gip.core.communication
 
         public WSResponse<TResult> Delete<TResult>(Uri uri)
         {
-            if (Client == null)
+            if (Client == null || ConnectionDisabled)
                 return new WSResponse<TResult>(default(TResult), new Msg(eMsgLevel.Error, "Disconnected"));
             try
             {
@@ -1098,7 +1104,7 @@ namespace gip.core.communication
         public async Task<WSResponse<string>> DeleteAsync(Uri uri)
         {
             HttpClient client = Client;
-            if (client == null)
+            if (client == null || ConnectionDisabled)
                 return await Task.FromResult(new WSResponse<string>(new Msg(eMsgLevel.Error, "Disconnected")));
             HttpResponseMessage response = null;
             response = await client.DeleteAsync(uri);
@@ -1119,7 +1125,7 @@ namespace gip.core.communication
         public async Task<WSResponse<TResult>> DeleteAsync<TResult>(Uri uri)
         {
             HttpClient client = Client;
-            if (client == null)
+            if (client == null || ConnectionDisabled)
                 return await Task.FromResult(new WSResponse<TResult>(new Msg(eMsgLevel.Error, "Disconnected")));
             HttpResponseMessage response = null;
             response = await client.DeleteAsync(uri);
@@ -1156,7 +1162,7 @@ namespace gip.core.communication
 
         public WSResponse<string> Patch(StringContent content, Uri uri)
         {
-            if (Client == null)
+            if (Client == null || ConnectionDisabled)
                 return new WSResponse<string>(null, new Msg(eMsgLevel.Error, "Disconnected"));
             try
             {
@@ -1184,7 +1190,7 @@ namespace gip.core.communication
 
         public WSResponse<TResult> Patch<TResult>(StringContent content, Uri uri)
         {
-            if (Client == null)
+            if (Client == null || ConnectionDisabled)
                 return new WSResponse<TResult>(default(TResult), new Msg(eMsgLevel.Error, "Disconnected"));
             try
             {
@@ -1205,7 +1211,7 @@ namespace gip.core.communication
 
         public WSResponse<TResult> Patch<TResult, TParam>(TParam item, Uri uri)
         {
-            if (Client == null)
+            if (Client == null || ConnectionDisabled)
                 return new WSResponse<TResult>(default(TResult), new Msg(eMsgLevel.Error, "Disconnected"));
             try
             {
