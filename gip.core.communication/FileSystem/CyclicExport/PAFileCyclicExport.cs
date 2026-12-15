@@ -225,7 +225,7 @@ namespace gip.core.communication
             var delegateQueue = DelegateQueue;
             if (InWorkerThread && delegateQueue != null)
             {
-                if(LimitActionsInQueue <= 0 || delegateQueue.DelegateQueueCount < LimitActionsInQueue)
+                if (LimitActionsInQueue <= 0 || delegateQueue.DelegateQueueCount < LimitActionsInQueue)
                     delegateQueue.Add(() => { DoExport(now, lastRun, nextRun); });
             }
             else
@@ -236,6 +236,19 @@ namespace gip.core.communication
         {
             if (this.InitState != ACInitState.Initialized || !this.Root.Initialized)
                 return;
+
+            if (String.IsNullOrEmpty(Path) || !Directory.Exists(Path))
+            {
+                // Error50804
+                // Error50804:Export-Path {0} doesn't exist!
+                string exportPath = Path;
+                Msg msg = new Msg(this, eMsgLevel.Error, nameof(PAFileCyclicExport), nameof(DoExport), 236, "Error50804", exportPath);
+                IsExportingAlarm.ValueT = PANotifyState.AlarmOrFault;
+                ErrorText.ValueT = msg.Message;
+                Messages.LogError(this.GetACUrl(), nameof(DoExport), msg.Message);
+                OnNewAlarmOccurred(IsExportingAlarm, msg, true);
+                return;
+            }
 
             int countSucc = 0;
             foreach (PAFileCyclicGroupBase exportGroup in FindChildComponents<PAFileCyclicGroupBase>(c => c is PAFileCyclicGroupBase))

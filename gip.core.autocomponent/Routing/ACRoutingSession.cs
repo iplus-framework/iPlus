@@ -93,6 +93,33 @@ namespace gip.core.autocomponent
 
         ACRoutingParameters _RoutingParameters = null;
 
+        private Dictionary<Guid, RouteItemModeEnum> _RouteItemsModeCache;
+        private Dictionary<Guid, RouteItemModeEnum> RouteItemsModeCache
+        {
+            get
+            {
+                if (_RouteItemsModeCache == null && _ACRoutingService != null)
+                    _RouteItemsModeCache = _ACRoutingService.GetRouteItemsMode();
+                return _RouteItemsModeCache != null ? _RouteItemsModeCache : new Dictionary<Guid, RouteItemModeEnum>();
+            }
+        }
+
+        /// <summary>
+        /// Returns true if the component belongs to a class that is configured with route item mode "RouteItemsNextParallel".
+        /// </summary>
+        private bool HasRouteItemsNextParallel(IACObject component)
+        {
+            IACComponent acComponent = component as IACComponent;
+            if (acComponent == null || acComponent.ComponentClass == null)
+                return false;
+
+            RouteItemModeEnum mode;
+            if (!RouteItemsModeCache.TryGetValue(acComponent.ComponentClass.ACClassID, out mode))
+                return false;
+
+            return mode == RouteItemModeEnum.RouteItemsNextParallel;
+        }
+
         #endregion
 
         #region Properties
@@ -142,6 +169,9 @@ namespace gip.core.autocomponent
 
         public RoutingResult FindRoute(IEnumerable<ACRoutingVertex> startVertices, IEnumerable<ACRoutingVertex> endVertices, ACRoutingParameters routingParameters)
         {
+            startVertices = startVertices.ToList();
+            endVertices = endVertices.ToList();
+
             RoutingPaths.Clear();
             _MaxRouteAlternatives = routingParameters.MaxRouteAlternativesInLoop;
             _SelectionRuleID = routingParameters.SelectionRuleID;
@@ -170,6 +200,12 @@ namespace gip.core.autocomponent
                 }
             }
 
+            if ((!routingParameters.IncludeReserved || !routingParameters.IncludeAllocated)
+                && RoutingPaths.Any(HasRouteItemsNextParallel))
+            {
+                AddAllocatedParallelRouteAlternatives(startVertices, endVertices);
+            }
+
             var groupBySourceAndTarget = RoutingPaths.GroupBy(c => new Tuple<IACComponent, IACComponent>(c.Start.ParentACComponent, c.End.ParentACComponent));
 
             if ((RoutingPaths.Count > 1 && (startVertices.Count() > 1 || endVertices.Count() > 1) && groupBySourceAndTarget.Count() > 1))
@@ -191,7 +227,19 @@ namespace gip.core.autocomponent
                     msg = new Msg(_DiagnosticData, _ACRoutingService, eMsgLevel.Warning, "ACRoutingSession", "FindRoute(10)", 152);
                 }
 
-                return new RoutingResult(new Route[] { CreateRoute(RoutingPaths) }, false, msg);
+                Route route = CreateRoute(RoutingPaths);
+                if (route == null)
+                {
+                    // CreateRoute has rejected the route because a way that is configured as
+                    // "RouteItemsNextParallel" contains allocated/reserved components.
+                    // The route must not be used -> report that no usable route was found.
+                    string blockedMessage = string.Format("Route between start components with ACUrl {0} and end components with ACUrl {1} was not selected, because a way with route item mode \"RouteItemsNextParallel\" contains allocated or reserved components.",
+                                                   string.Join(", ", startVertices.Select(c => c.ComponentInstance.GetACUrl())),
+                                                   string.Join(", ", endVertices.Select(c => c.ComponentInstance.GetACUrl())));
+                    return new RoutingResult(null, false, new Msg(blockedMessage, _ACRoutingService, eMsgLevel.Error, "ACRoutingSession", "FindRoute(15)", 168));
+                }
+
+                return new RoutingResult(new Route[] { route }, false, msg);
             }
 
             string startCompsACUrl = string.Join(", ", startVertices.Select(c => c.ComponentInstance.GetACUrl()));
@@ -204,6 +252,69 @@ namespace gip.core.autocomponent
             }
 
             return new RoutingResult(null, false, new Msg(message, _ACRoutingService, eMsgLevel.Error, "ACRoutingSession", "FindRoute(20)", 161));
+        }
+
+        private void AddAllocatedParallelRouteAlternatives(IEnumerable<ACRoutingVertex> startVertices, IEnumerable<ACRoutingVertex> endVertices)
+        {
+            List<ACRoutingPath> strictPaths = RoutingPaths.ToList();
+            RoutingPaths.Clear();
+
+            foreach (ACRoutingVertex start in startVertices)
+            {
+                Source = start;
+                foreach (ACRoutingVertex end in endVertices)
+                {
+                    Target = end;
+                    ACRoutingPath path = FindShortestPath(true, true);
+                    if (path.Any())
+                        RoutingPaths.Add(path);
+
+                    while (path.IsValid)
+                    {
+                        path = FindNextShortestPath();
+                        if (path.Any() && path.End.ParentACComponent == Target.ComponentInstance)
+                            RoutingPaths.Add(path);
+                    }
+                }
+            }
+
+            List<ACRoutingPath> allocatedParallelPaths = RoutingPaths
+                .Where(path => HasRouteItemsNextParallel(path) && IsPathAllowedBeforeParallelBranch(path))
+                .ToList();
+
+            RoutingPaths.Clear();
+            RoutingPaths.AddRange(strictPaths);
+            foreach (ACRoutingPath path in allocatedParallelPaths)
+            {
+                if (!RoutingPaths.Any(existing => existing.SequenceEqual(path)))
+                    RoutingPaths.Add(path);
+            }
+        }
+
+        private bool IsPathAllowedBeforeParallelBranch(ACRoutingPath path)
+        {
+            int parallelStart = FindParallelBranchStart(path);
+            if (parallelStart < 0)
+                return false;
+
+            for (int i = 0; i < parallelStart; i++)
+            {
+                if (!IsEdgeAllowed(path[i]))
+                    return false;
+            }
+
+            return true;
+        }
+
+        private bool IsEdgeAllowed(PAEdge edge)
+        {
+            bool allocated, reserved;
+            if (!IsEdgeAllocatedOrReserved(edge, out allocated, out reserved)
+                || IsEdgeFromPreviousRoute(edge))
+                return true;
+
+            return (!allocated || _RoutingParameters.IncludeAllocated)
+                && (!reserved || _RoutingParameters.IncludeReserved);
         }
 
         public RoutingResult FindSuccessors(ACRoutingVertex startVertex, ACRoutingParameters rp, RouteResultMode resultMode = RouteResultMode.FullRoute)
@@ -529,7 +640,117 @@ namespace gip.core.autocomponent
                 i++;
             }
 
+            // Re-evaluate the allocation state of all edges of the selected route.
+            hasAnyReserved = false;
+            hasAnyAllocated = false;
+            foreach (ACRoutingPath routingPath in paths)
+            {
+                foreach (PAEdge pathEdge in routingPath)
+                {
+                    bool allocated, reserved;
+                    if (IsEdgeAllocatedOrReserved(pathEdge, out allocated, out reserved))
+                    {
+                        if (allocated)
+                            hasAnyAllocated = true;
+                        if (reserved)
+                            hasAnyReserved = true;
+                    }
+                }
+            }
+
+            // Route item mode "RouteItemsNextParallel": the complete parallel way is always part of
+            // the route and every component of it has to be free. If a component of the parallel way
+            // is allocated or reserved, the whole route must not be selected -> discharging has to wait.
+            if (!IsRouteWithParallelComponentsFree(paths, routingPaths))
+                return null;
+
             return new Route(tempList) { HasAnyReserved = hasAnyReserved, HasAnyAllocated = hasAnyAllocated };
+        }
+
+        /// <summary>
+        /// Checks that all components of a way that is selected because of the route item mode
+        /// "RouteItemsNextParallel" are free (not reserved and not allocated).
+        /// If one component of such a way is allocated or reserved, the whole route is rejected.
+        /// </summary>
+        private bool IsRouteWithParallelComponentsFree(IEnumerable<ACRoutingPath> selectedPaths, IEnumerable<ACRoutingPath> availablePaths)
+        {
+            HashSet<IACObject> selectedParallelComponents = new HashSet<IACObject>();
+            foreach (ACRoutingPath path in selectedPaths)
+            {
+                foreach (PAEdge edge in path)
+                {
+                    if (HasRouteItemsNextParallel(edge.SourceParent))
+                        selectedParallelComponents.Add(edge.SourceParent);
+                }
+            }
+
+            foreach (IACObject parallelComponent in selectedParallelComponents)
+            {
+                foreach (ACRoutingPath path in availablePaths)
+                {
+                    int parallelStart = path.FindIndex(edge => edge.SourceParent == parallelComponent);
+                    if (parallelStart < 0)
+                        continue;
+
+                    for (int i = parallelStart; i < path.Count; i++)
+                    {
+                        bool allocated, reserved;
+                        if (IsEdgeAllocatedOrReserved(path[i], out allocated, out reserved)
+                            && !IsEdgeFromPreviousRoute(path[i]))
+                            return false;
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        private bool IsEdgeAllocatedOrReserved(PAEdge edge, out bool allocated, out bool reserved)
+        {
+            allocated = false;
+            reserved = false;
+
+            if (edge == null || edge.IsDeactivated)
+                return false;
+
+            BitAccessForAllocatedByWay allocatedSource = edge.GetAllocationState(false);
+            BitAccessForAllocatedByWay allocatedTarget = edge.GetAllocationState(true);
+
+            if (allocatedSource.ValueT == 0 && allocatedTarget.ValueT == 0)
+                return false;
+
+            reserved = allocatedSource.Bit00_Reserved || allocatedTarget.Bit00_Reserved;
+            allocated = allocatedSource.Bit01_Allocated || allocatedTarget.Bit01_Allocated;
+
+            return allocated || reserved;
+        }
+
+        private bool HasRouteItemsNextParallel(ACRoutingPath path)
+        {
+            return FindParallelBranchStart(path) >= 0;
+        }
+
+        private int FindParallelBranchStart(ACRoutingPath path)
+        {
+            if (path == null)
+                return -1;
+
+            for (int i = 0; i < path.Count; i++)
+            {
+                if (HasRouteItemsNextParallel(path[i].SourceParent))
+                    return i;
+            }
+
+            return -1;
+        }
+
+        private bool IsEdgeFromPreviousRoute(PAEdge edge)
+        {
+            if (_PreviousRoute == null || _PreviousRoute.Count <= 0 || edge == null || edge.Relation == null)
+                return false;
+
+            return _PreviousRoute.Any(item => item.SourceGuid == edge.Relation.SourceACClassID
+                                          || item.TargetGuid == edge.Relation.TargetACClassID);
         }
 
         private RoutingResult CreateRouteFromMultipleSourcesTargets(IEnumerable<ACRoutingPath> routingPaths)
@@ -579,6 +800,9 @@ namespace gip.core.autocomponent
         private ACRoutingPath FindShortestPath(bool includeReserved, bool includeAllocated)
         {
             Ready = false;
+            checkedEdges.Clear();
+            _AddedSidetracks.Clear();
+            _anyLoop = false;
 
             // Builds shortest path tree for all vertices to t, according to Dijkstra,
             // storing distance to endpoint information on vertices, as described in Eppstein
@@ -885,8 +1109,10 @@ namespace gip.core.autocomponent
                 // if current vertex is conected to next sidetrack, cross it
                 if (i < _sidetracks.Count && _sidetracks[i].Source.ACRef.ValueT == v)
                 {
-                    path.Add(_sidetracks[i]);
-                    v = _sidetracks[i++].Target.ACRef.ValueT as ACComponent;
+                    PAEdge sidetrack = _sidetracks[i++];
+                    path.Add(sidetrack);
+                    AddRouteItemMode(path, sidetrack, routeModeItems);
+                    v = sidetrack.Target.ACRef.ValueT as ACComponent;
                 }
                 else // else continue walking on shortest path
                 {
@@ -905,24 +1131,23 @@ namespace gip.core.autocomponent
                         break;
                     path.Add(tempVertex.EdgeToPath);
                     v = tempVertex.Next.ValueT;
-
-                    if (routeModeItems != null && routeModeItems.Any())
-                    {
-                        Guid tempVertexID = tempVertex.Component.ComponentClass.ACClassID;
-
-                        RouteItemModeEnum mode = RouteItemModeEnum.None;
-
-                        if (routeModeItems.TryGetValue(tempVertexID, out mode))
-                        {
-                            if (mode != RouteItemModeEnum.None)
-                            {
-                                path.RouteItemsMode.Add(new Tuple<IACObject, RouteItemModeEnum>(tempVertex.EdgeToPath.SourceParent, mode));
-                            }
-                        }
-                    }
+                    AddRouteItemMode(path, tempVertex.EdgeToPath, routeModeItems);
                 }
             }
             return path;
+        }
+
+        private static void AddRouteItemMode(ACRoutingPath path, PAEdge edge, Dictionary<Guid, RouteItemModeEnum> routeModeItems)
+        {
+            if (routeModeItems == null || routeModeItems.Count == 0 || edge == null || edge.SourceParentComponent == null)
+                return;
+
+            RouteItemModeEnum mode;
+            if (routeModeItems.TryGetValue(edge.SourceParentComponent.ComponentClass.ACClassID, out mode)
+                && mode != RouteItemModeEnum.None)
+            {
+                path.RouteItemsMode.Add(new Tuple<IACObject, RouteItemModeEnum>(edge.SourceParent, mode));
+            }
         }
 
         private RoutingResult FindComponents(bool includeReserved, bool includeAllocated, RouteDirections routeDirection, bool includeFullRoute = false)

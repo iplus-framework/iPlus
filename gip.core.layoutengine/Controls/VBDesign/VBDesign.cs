@@ -223,6 +223,8 @@ namespace gip.core.layoutengine
                     binding.Source = DataContext;
                     this.SetBinding(VBDesign.BSOACComponentProperty, binding);
                 }
+                if (!String.IsNullOrEmpty(AutoStartACCommand) && ContextACObject != null)
+                    ContextACObject.ACUrlCommand(AutoStartACCommand, AutoStartACCommandParameter);
             }
 
             if (ContextACObject == null)
@@ -300,6 +302,16 @@ namespace gip.core.layoutengine
             get;
             set;
         }
+
+        /// <summary>
+        /// ACUrl command executed on the automatically started component before loading its design.
+        /// </summary>
+        public string AutoStartACCommand { get; set; }
+
+        /// <summary>
+        /// String parameter for AutoStartACCommand, persisted with the frozen layout.
+        /// </summary>
+        public string AutoStartACCommandParameter { get; set; }
 
         /// <summary>
         /// Stops the ACComponent which is started automatically.
@@ -811,7 +823,17 @@ namespace gip.core.layoutengine
         public void AddSerializableAttributes(XElement xElement)
         {
             if (!String.IsNullOrEmpty(AutoStartACComponent))
+            {
                 xElement.Add(new XAttribute("AutoStartACComponent", AutoStartACComponent));
+                if (ContextACObject is IVBSerialize serializableComponent)
+                    serializableComponent.AddSerializableAttributes(xElement);
+                else if (!String.IsNullOrEmpty(AutoStartACCommand))
+                {
+                    xElement.Add(new XAttribute(nameof(AutoStartACCommand), AutoStartACCommand));
+                    if (AutoStartACCommandParameter != null)
+                        xElement.Add(new XAttribute(nameof(AutoStartACCommandParameter), AutoStartACCommandParameter));
+                }
+            }
             if (!String.IsNullOrEmpty(VBContent))
                 xElement.Add(new XAttribute("VBContent", VBContent));
         }

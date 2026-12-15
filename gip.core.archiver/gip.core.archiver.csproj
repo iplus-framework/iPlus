@@ -48,6 +48,11 @@
     <PackageReference Include="iPlus.EntityFrameworkCore.Relational" />
     <PackageReference Include="iPlus.EntityFrameworkCore.SqlServer" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="VBControlScripts/2026-12-08 17-03_dlisak.zip">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
   <Target Name="AfterBuild">
     <Copy SourceFiles="$(OutDir)\gip.core.archiver.dll" DestinationFolder="$(SolutionDir)\bin\$(ConfigurationName)" OverwriteReadOnlyFiles="true" SkipUnchangedFiles="false" />
     <Copy SourceFiles="$(OutDir)\gip.core.archiver.pdb" DestinationFolder="$(SolutionDir)\bin\$(ConfigurationName)" OverwriteReadOnlyFiles="true" SkipUnchangedFiles="false" />

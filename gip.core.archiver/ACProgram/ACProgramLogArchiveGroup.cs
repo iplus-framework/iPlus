@@ -141,6 +141,15 @@ namespace gip.core.archiver
                 return null;
             }
 
+            if (!Directory.Exists(exportPath))
+            {
+                //Error50803:Export-Path {0} doesn't exist!
+                Msg msg = new Msg(this, eMsgLevel.Error, ClassName, "DoExport", 122, "Error50803", exportPath);
+                AddAlarm(PropNameExportAlarm, msg);
+                Messages.LogError(GetACUrl(), "DoExport", msg.Message);
+                return msg;
+            }
+
             Messages.LogInfo(ClassName, "DoExport", "ACProgramLogArchiveGroup - export is invoked.");
 
 
@@ -212,6 +221,18 @@ namespace gip.core.archiver
 
         public void ArchiveProgram(string exportPath, ACProgram acProgram, Database db)
         {
+            if (string.IsNullOrEmpty(exportPath) || !Directory.Exists(exportPath))
+            {
+                //Error50803:Export-Path {0} doesn't exist!
+                Msg msg = new Msg(this, eMsgLevel.Error, ClassName, "ArchiveProgram", 210, "Error50803", exportPath);
+                AddAlarm(PropNameExportAlarm, msg);
+                Messages.LogError(GetACUrl(), "ArchiveProgram", msg.Message);
+                return;
+            }
+
+            if (acProgram == null)
+                return;
+
             string acProgramFolderName = OnProgramLogArchive(acProgram, exportPath);
             if (acProgramFolderName == null)
                 return;
@@ -219,8 +240,9 @@ namespace gip.core.archiver
             ArchiveMsgAlarmLog(acProgram, acProgramFolderName, db);
 
             ArchiveProgramLog(acProgramFolderName, acProgram, db);
-            if (!File.Exists(acProgramFolderName + ".zip"))
-                ZipFile.CreateFromDirectory(acProgramFolderName, acProgramFolderName + ".zip");
+            string acProgramZipPath = Path.ChangeExtension(acProgramFolderName, ".zip");
+            if (!File.Exists(acProgramZipPath))
+                ZipFile.CreateFromDirectory(acProgramFolderName, acProgramZipPath);
             if (Directory.Exists(acProgramFolderName) && exportPath != acProgramFolderName)
                 Directory.Delete(acProgramFolderName, true);
         }
@@ -235,9 +257,9 @@ namespace gip.core.archiver
                 AddAlarm(PropNameExportAlarm, msg);
                 return;
             }
-            string programLogUrl = parentLog.ACUrl.Replace("\\", "_");
+            string programLogUrl = parentLog.ACUrl.Replace("\\", "_").Replace("/", "_");
 
-            string filePath = string.Format("{0}\\ACProgramLog({1}).xml", exportPath, programLogUrl);
+            string filePath = Path.Combine(exportPath, string.Format("ACProgramLog({0}).xml", programLogUrl));
             if (File.Exists(filePath))
             {
                 File.Delete(filePath);
@@ -317,7 +339,6 @@ namespace gip.core.archiver
 
         protected virtual string CreateACProgramDirectory(IACObject acProgram, string exportPath)
         {
-            string exportPathWithDate = exportPath;
             ACProgram acProg = acProgram as ACProgram;
             if (acProg == null)
             {
@@ -327,22 +348,33 @@ namespace gip.core.archiver
                 return null;
             }
 
-            exportPathWithDate = exportPathWithDate + "\\" + acProg.InsertDate.Year;
-            if (!Directory.Exists(exportPathWithDate))
-                Directory.CreateDirectory(exportPathWithDate);
-
-            exportPathWithDate = string.Format("{0}\\{1:00}", exportPathWithDate, acProg.InsertDate.Month);
-            if (!Directory.Exists(exportPathWithDate))
-                Directory.CreateDirectory(exportPathWithDate);
-
-            string acProgramFolderName = exportPathWithDate + "\\ACProgram(" + acProg.ProgramNo + ")";
-            if (File.Exists(acProgramFolderName + ".zip"))
+            try
             {
-                File.Delete(acProgramFolderName + ".zip");
+                string exportPathWithDate = Path.Combine(exportPath, acProg.InsertDate.Year.ToString());
+                if (!Directory.Exists(exportPathWithDate))
+                    Directory.CreateDirectory(exportPathWithDate);
+
+                exportPathWithDate = Path.Combine(exportPathWithDate, acProg.InsertDate.Month.ToString("00"));
+                if (!Directory.Exists(exportPathWithDate))
+                    Directory.CreateDirectory(exportPathWithDate);
+
+                string acProgramFolderName = Path.Combine(exportPathWithDate, "ACProgram(" + acProg.ProgramNo + ")");
+                string acProgramZipPath = Path.ChangeExtension(acProgramFolderName, ".zip");
+                if (File.Exists(acProgramZipPath))
+                {
+                    File.Delete(acProgramZipPath);
+                }
+                if (!Directory.Exists(acProgramFolderName))
+                    Directory.CreateDirectory(acProgramFolderName);
+                return acProgramFolderName;
             }
-            if (!Directory.Exists(acProgramFolderName))
-                Directory.CreateDirectory(acProgramFolderName);
-            return acProgramFolderName;
+            catch (Exception ec)
+            {
+                Msg msg = new Msg(ec.Message, this, eMsgLevel.Exception, ClassName, "CreateACProgramDirectory", 311);
+                AddAlarm(PropNameExportAlarm, msg);
+                Messages.LogException(ClassName, "CreateACProgramDirectory", ec.Message);
+                return null;
+            }
         }
 
         protected void DeleteProgramLog(ACProgram acProgram, Database db)
@@ -433,7 +465,7 @@ namespace gip.core.archiver
             }
             else if(acProgramInsertMonth.HasValue)
             {
-                string pathWithDate = string.Format("{0}\\{1}\\{2:00}", paFileCyclicExport.Path, acProgramInsertMonth.Value.Year, acProgramInsertMonth.Value.Month);
+                string pathWithDate = Path.Combine(paFileCyclicExport.Path, acProgramInsertMonth.Value.Year.ToString(), acProgramInsertMonth.Value.Month.ToString("00"));
                 if (!Directory.Exists(pathWithDate))
                 {
                     //Error50213: Restore ACProgram: Can't find the directory with path: {0}
@@ -453,7 +485,7 @@ namespace gip.core.archiver
 
         protected void ProcessACProgramArchiveFile(string acProgramFilePath)
         {
-            string acProgramDirPath = acProgramFilePath.Replace(".zip", "");
+            string acProgramDirPath = Path.ChangeExtension(acProgramFilePath, null);
             try
             {
                 if (!Directory.Exists(acProgramDirPath))
@@ -541,7 +573,7 @@ namespace gip.core.archiver
 
         protected void CleanUpAfterRestore(string acProgramFilePath, string defaultArchivePath)
         {
-            string folderPath = acProgramFilePath.Replace(".zip", "");
+            string folderPath = Path.ChangeExtension(acProgramFilePath, null);
 
             if (Directory.Exists(folderPath) && folderPath != defaultArchivePath)
                 Directory.Delete(folderPath, true);
@@ -579,7 +611,6 @@ namespace gip.core.archiver
             if (paFileCyclicExport == null)
                 return;
 
-            string pathWithDate = String.Format("{0}\\{1}\\{2:00}", paFileCyclicExport.Path, acProgramInsertDate.Year, acProgramInsertDate.Month);
             ACProgram acProgram = null;
 
             using (Database db = new datamodel.Database())
@@ -619,7 +650,7 @@ namespace gip.core.archiver
             if (!alarmLogList.Any())
                 return;
 
-            string filePath = string.Format("{0}\\MsgAlarmLog.xml", exportPath);
+            string filePath = Path.Combine(exportPath, "MsgAlarmLog.xml");
             if (File.Exists(filePath))
                 File.Delete(filePath);
 
@@ -688,7 +719,7 @@ namespace gip.core.archiver
 
         private void RestoreMsgAlarmLogFromArchive(string acProgramFilePath)
         {
-            string msgAlarmLogFilePath = string.Format("{0}\\MsgAlarmLog.xml", acProgramFilePath);
+            string msgAlarmLogFilePath = Path.Combine(acProgramFilePath, "MsgAlarmLog.xml");
 
             if (!File.Exists(msgAlarmLogFilePath))
                 return;
