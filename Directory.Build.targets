@@ -125,6 +125,21 @@
 	</ItemGroup>
 
         <!--
+                Security pin (GHSA-jhxf-6qff-p2jg / CVE-2026-128145): Microsoft.Bcl.Cryptography
+                flows in transitively (iPlus.Microsoft.Data.SqlClient, Microsoft.IdentityModel.*,
+                CoreWCF.*) at the vulnerable 10.0.2. A PackageVersion entry alone does not affect
+                transitive resolution, so a direct reference is injected into EVERY project — the
+                highest version wins and the patched 10.0.16 (see Directory.Packages.props)
+                replaces the transitive one. Update first: projects that declare the package
+                directly keep their single item (avoids NU1504 duplicate).
+        -->
+        <ItemGroup>
+                <PackageReference Update="Microsoft.Bcl.Cryptography" />
+                <PackageReference Include="Microsoft.Bcl.Cryptography"
+                                  Condition="'@(PackageReference->WithMetadataValue('Identity','Microsoft.Bcl.Cryptography'))' == ''" />
+        </ItemGroup>
+
+        <!--
                 SQL Tunnel debugging (Option B): replace the Microsoft.Data.SqlClient package
                 assets with a direct project reference to the forked SqlClient. ExcludeAssets=all
                 strips the package's compile/runtime assets (including transitive flow from the

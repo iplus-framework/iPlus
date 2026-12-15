@@ -84,6 +84,57 @@
             "problemMatcher": "$msCompile"
         },
         {
+            "label": "Launch with Wine (Debug)",
+            "type": "shell",
+            "command": "wine",
+            "args": [
+                "${workspaceFolder}/bin/Debug/${config:iplus.uiTargetFramework}/win-x64/gip.iplus.client.exe"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}/bin/Debug/${config:iplus.uiTargetFramework}/win-x64",
+                "env": {
+                    // Ensure that Wine uses the correct .NET runtime and not from ~/.bashrc where "export DOTNET_ROOT=$HOME/.dotnet" is set
+                    "DOTNET_ROOT": "",
+                    "WINEDEBUG": "-all"
+                }
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "Launch with Wine (Release)",
+            "type": "shell",
+            "command": "wine",
+            "args": [
+                "${workspaceFolder}/bin/Release/${config:iplus.uiTargetFramework}/win-x64/gip.iplus.client.exe"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}/bin/Release/${config:iplus.uiTargetFramework}/win-x64",
+                "env": {
+                    // Ensure that Wine uses the correct .NET runtime and not from ~/.bashrc where "export DOTNET_ROOT=$HOME/.dotnet" is set
+                    "DOTNET_ROOT": "",
+                    "WINEDEBUG": "-all"
+                }
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "DNSPY Launch",
+            "type": "shell",
+            "command": "${workspaceFolder}/../wine_debug_dnspy.sh",
+            "args": [
+                "${workspaceFolder}/bin/Debug/${config:iplus.uiTargetFramework}/win-x64/gip.iplus.client.exe"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}",
+                "env": {
+                    // Ensure that Wine uses the correct .NET runtime and not from ~/.bashrc where "export DOTNET_ROOT=$HOME/.dotnet" is set
+                    "DOTNET_ROOT": "",
+                    "WINEDEBUG": "-all"
+                }
+            },
+            "problemMatcher": []
+        },
+        {
             "label": "Build Gip Tool Installer And Updater Debug",
             "command": "dotnet",
             "type": "shell",
