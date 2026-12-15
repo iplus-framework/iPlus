@@ -33,6 +33,11 @@ sealed class Program
                 GtkBootstrap.TryInitializeGtkX11();
             }
 
+            // Automatic logout after user inactivity (appSetting "AutoLogoutMinutes", 0 or missing = disabled):
+            // initialize after the MainWindow was shown; the finally-block below restarts the application
+            // after an automatic logout, so that the login window is displayed again.
+            App.AfterMainWindowShown = () => AutoLogout.Init();
+
             BuildAvaloniaApp()
             .StartWithClassicDesktopLifetime(args);
         }
@@ -45,9 +50,12 @@ sealed class Program
         }
         finally
         {
-            // This block is optional. 
+            // This block is optional.
             // Use the finally-block if you need to clean things up or similar
             //Log.CloseAndFlush();
+
+            // Restarts the application after an automatic logout, so that the login window is displayed again
+            AutoLogout.OnExit();
         }
     }
 

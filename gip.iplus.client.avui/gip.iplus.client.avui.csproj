@@ -14,6 +14,8 @@
 
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm"  />
+    <!-- AutoLogout: reads the AutoLogoutMinutes appSetting from the client .dll.config. -->
+    <PackageReference Include="System.Configuration.ConfigurationManager" />
     <!-- DPAPI token protection on Windows (EntraTokenProtector); no-op on other OS. -->
     <PackageReference Include="System.Security.Cryptography.ProtectedData" />
     <PackageReference Include="ReactiveUI"  />
