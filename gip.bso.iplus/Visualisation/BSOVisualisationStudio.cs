@@ -307,9 +307,14 @@ namespace gip.bso.iplus
                     ACClass bsoVisualisationStudio = Database.ContextIPlus.ACClass.FirstOrDefault(c => c.ACIdentifier == this.ACType.ACIdentifier);
                     if (bsoVisualisationStudio == null)
                         return null;
-                    _VisualisationList = bsoVisualisationStudio.ACClassDesign_ACClass.Where(c => c.ACUsageIndex == (int)Global.ACUsages.DUVisualisation && c.SortIndex < 9999)
+                    IEnumerable<ACClassDesign> visualisationList = bsoVisualisationStudio.ACClassDesign_ACClass.Where(c => c.ACUsageIndex == (int)Global.ACUsages.DUVisualisation && c.SortIndex < 9999)
                                                                                      .OrderBy(c => c.SortIndex)
-                                                                                     .ThenBy(c => c.ACCaption).ToList();
+                                                                                     .ThenBy(c => c.ACCaption).ToArray();
+                    // Designs die rightmanaged sind, nur anzeigen wenn der aktuelle Benutzer das Recht dazu hat
+                    ClassRightManager rightManager = GetRightsForUser(Root.CurrentInvokingUser);
+                    if (rightManager != null)
+                        visualisationList = visualisationList.Where(c => rightManager.GetControlMode(c) >= Global.ControlModes.Disabled);
+                    _VisualisationList = visualisationList.ToList();
                     //                    Refresh(System.Data.Objects.RefreshMode.StoreWins, entityList);
                 }
                 return _VisualisationList;
