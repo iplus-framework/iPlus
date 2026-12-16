@@ -75,7 +75,7 @@
             "args": [],
             "cwd": "${workspaceFolder}/gip.iplus.client.avui.Desktop",
             "console": "integratedTerminal"
-        },
+        },    
         {
             "name": "Launch Avalonia Release Desktop",
             "type": "coreclr",

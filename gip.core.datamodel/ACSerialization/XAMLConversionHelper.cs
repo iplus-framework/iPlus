@@ -4939,6 +4939,14 @@ namespace gip.core.datamodel
                     // Preserve the XML declaration
                     xmlDeclaration = xmlLayout.Substring(0, posNextTag);
                     xamlContent = xmlLayout.Substring(posNextTag);
+                    // Repair designs whose line break between the XML declaration and the
+                    // root element was stored as literal "\n" text (e.g. by a faulty
+                    // generator that left the C# escape unprocessed). A backslash at root
+                    // level is never valid XML and makes the parser throw "Data at the
+                    // root level is invalid". Only this gap is repaired; literal "\n"
+                    // inside element content is a legitimate convention and stays untouched.
+                    if (xmlDeclaration.Contains("\\"))
+                        xmlDeclaration = xmlDeclaration.Replace("\\r\\n", "\r\n").Replace("\\n", "\n").Replace("\\r", "\r");
                 }
             }
 
