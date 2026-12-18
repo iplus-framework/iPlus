@@ -67,6 +67,8 @@ namespace gip.iplus.client
         #region c'tors
         public App()
         {
+            OsCultureHelper.ApplyOsCulture();
+
             // Bind JTF explicitly to the WPF UI thread to ensure SwitchToMainThreadAsync targets Dispatcher thread.
             _uiThreadingContext = new JoinableTaskContext(Thread.CurrentThread, new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
 

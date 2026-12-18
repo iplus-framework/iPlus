@@ -54,6 +54,8 @@ public partial class App : Application
     #region c'tors
     public App()
     {
+        // Apply the regional format configured in the OS (also when the launcher/IDE did not export LANG/LC_*).
+        OsCultureHelper.ApplyOsCulture();
         AppDomain.CurrentDomain.UnhandledException += new UnhandledExceptionEventHandler(CurrentDomain_UnhandledException);
     }
     #endregion
