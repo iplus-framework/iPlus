@@ -48,7 +48,10 @@ namespace gip.core.layoutengine
         {
             //ReleaseACObjectRef();
             if (DockManager != null)
+            {
+                DockManager.RememberDockedPaneSize(this);
                 DockManager.CloseAndRemoveVBDesign(VBDesignContent);
+            }
 
             RemoveFromComponentReference();
             if (VBDockingPanel is VBDockingPanelToolWindow)
@@ -70,6 +73,10 @@ namespace gip.core.layoutengine
         /// <remarks>Show this content in a dockable pane. If no pane was previuosly created, it creates a new one with default right dock. </remarks>
         public void Show(SettingsVBDesignWndPos wndPos = null)
         {
+            VBDockingManager.DebugLogSize(string.Format("Show(wndPos): panel={0} dockState={1} containerType={2}",
+                VBDockingPanel == null ? "null" : "existing",
+                VBDesignContent == null ? "-" : VBDockingManager.GetDockState(VBDesignContent).ToString(),
+                VBDesignContent == null ? "-" : VBDockingManager.GetContainer(VBDesignContent).ToString()));
             if (VBDockingPanel != null)
             {
                 VBDockingPanel.Show(this);
@@ -172,12 +179,16 @@ namespace gip.core.layoutengine
             if (VBDockingPanel == null)
             {
                 _vbDockingPanel = new VBDockingPanelToolWindow(DockManager, dock);
+                if (DockManager != null)
+                    DockManager.RestoreStoredDockedPaneSize(_vbDockingPanel as VBDockingPanelToolWindow, VBDesignContent);
+                VBDockingManager.DebugLogSize(string.Format("Show(Dock={0}): new panel created, paneW={1} paneH={2}", dock, _vbDockingPanel.PaneWidth.ToString("0"), _vbDockingPanel.PaneHeight.ToString("0")));
                 _vbDockingPanel.AddDockingContainerToolWindow(this);
                 _vbDockingPanel.Show();
                 DockManager.AddDockingPanelToolWindow(_vbDockingPanel as VBDockingPanelToolWindow);
             }
             else
             {
+                VBDockingManager.DebugLogSize(string.Format("Show(Dock={0}): reusing existing panel, paneW={1} paneH={2}", dock, VBDockingPanel.PaneWidth.ToString("0"), VBDockingPanel.PaneHeight.ToString("0")));
                 VBDockingPanel.Show(this);
                 VBDockingPanel.Show();
             }

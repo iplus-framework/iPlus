@@ -184,6 +184,10 @@ namespace gip.core.layoutengine.avui
 
         private IDockable _LastActivatedDockable;
 
+        // Static, because the VBDockingManager instance is recreated when the root design reloads
+        // (e.g. after closing a BSO), which must not lose the remembered dock proportions.
+        private static readonly Dictionary<Alignment, double> _LastDockedToolDockProportions = new Dictionary<Alignment, double>();
+
         /// <summary>
         /// Fires the same ACAction as the WPF VBTabItem/VBDockingContainerTabbedDoc when the user
         /// switches a dock tab. The Dock factory raises this event for every ActiveDockable change,
@@ -245,6 +249,32 @@ namespace gip.core.layoutengine.avui
                     map.Design.StopAutoStartComponent();
             }
 
+            RememberDockedToolDockProportion(map);
+        }
+
+        // In touch screen mode a docked window (e.g. the control dialog pinned on the right side)
+        // is removed together with its ToolDock when closed, so the resized proportion would be
+        // lost. Remember the last proportion per alignment to restore it when the window reopens.
+        private void RememberDockedToolDockProportion(DockedDesignInfo map)
+        {
+            if (map?.Design == null || !ControlManager.TouchScreenMode)
+                return;
+            if (VBDockingManager.GetContainer(map.Design) != Global.VBDesignContainer.DockableWindow
+                || VBDockingManager.GetDockState(map.Design) != Global.VBDesignDockState.Docked)
+                return;
+            if (map.Dockable?.Owner is ToolDock ownerToolDock
+                && ownerToolDock.Proportion > 0.001 && ownerToolDock.Proportion < 0.999)
+                _LastDockedToolDockProportions[ownerToolDock.Alignment] = ownerToolDock.Proportion;
+        }
+
+        private double GetStoredToolDockProportion(Alignment alignment)
+        {
+            double proportion;
+            if (ControlManager.TouchScreenMode
+                && _LastDockedToolDockProportions.TryGetValue(alignment, out proportion)
+                && proportion > 0.001 && proportion < 0.999)
+                return proportion;
+            return 0.25;
         }
 
         protected virtual void DeInitVBControl(IACComponent bso = null)
@@ -888,7 +918,7 @@ namespace gip.core.layoutengine.avui
                             Id = "ToolDock_" + alignment.ToString(),
                             DockGroup = DockGroupId,
                             Alignment = alignment,
-                            Proportion = 0.25,
+                            Proportion = GetStoredToolDockProportion(alignment),
                             VisibleDockables = _Factory.CreateList<IDockable>(),
                         };
                         EnableCanCloseLastDockable(toolDock);
@@ -955,7 +985,7 @@ namespace gip.core.layoutengine.avui
                             Id = "ToolDock_" + alignment.ToString(),
                             DockGroup = DockGroupId,
                             Alignment = alignment,
-                            Proportion = 0.25,
+                            Proportion = GetStoredToolDockProportion(alignment),
                             VisibleDockables = _Factory.CreateList<IDockable>(),
                         };
                         EnableCanCloseLastDockable(toolDock);
@@ -1229,7 +1259,7 @@ namespace gip.core.layoutengine.avui
                             Id = "ToolDock_" + alignment.ToString(),
                             DockGroup = DockGroupId,
                             Alignment = alignment,
-                            Proportion = 0.25,
+                            Proportion = GetStoredToolDockProportion(alignment),
                             VisibleDockables = _Factory.CreateList<IDockable>(),
                         };
                         EnableCanCloseLastDockable(toolDock);
@@ -1296,7 +1326,7 @@ namespace gip.core.layoutengine.avui
                             Id = "ToolDock_" + alignment.ToString(),
                             DockGroup = DockGroupId,
                             Alignment = alignment,
-                            Proportion = 0.25,
+                            Proportion = GetStoredToolDockProportion(alignment),
                             VisibleDockables = _Factory.CreateList<IDockable>(),
                         };
                         EnableCanCloseLastDockable(toolDock);
