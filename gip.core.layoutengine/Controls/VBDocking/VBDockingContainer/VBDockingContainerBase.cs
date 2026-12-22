@@ -69,6 +69,10 @@ namespace gip.core.layoutengine
 
         internal virtual void DeInitVBControl(IACComponent bso=null)
         {
+            // Remember docked pane size also when the container is de-initialized because
+            // the BSO was stopped (InitStateChanged) - OnCloseWindow is not called in that case.
+            if (DockManager != null)
+                DockManager.RememberDockedPaneSize(this);
             VBLogicalTreeHelper.DeInitVBControls(bso, this.VBDesignContent);
             VBVisualTreeHelper.DeInitVBControls(bso, this.VBDesignContent);
             RemoveFromComponentReference();

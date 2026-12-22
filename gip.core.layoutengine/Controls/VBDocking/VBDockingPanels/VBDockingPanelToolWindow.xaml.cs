@@ -1343,6 +1343,14 @@ namespace gip.core.layoutengine
             }
 
             base.SaveSize();
+
+            VBDockingManager.DebugLogSize(string.Format("SaveSize: dock={0} state={1} actualW={2} actualH={3} paneW={4} paneH={5}",
+                Dock, State, ActualWidth.ToString("0"), ActualHeight.ToString("0"), PaneWidth.ToString("0"), PaneHeight.ToString("0")));
+
+            // Store the last docked pane size continuously, so it can be restored
+            // when the window is reopened, regardless of how it was closed.
+            if (DockManager != null)
+                DockManager.RememberDockedPaneSize(this);
         }
 
 

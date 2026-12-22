@@ -1449,7 +1449,190 @@ namespace gip.core.layoutengine
         /// <param name="container"></param>
         internal void RemoveDockingContainerToolWindow(VBDockingContainerBase container)
         {
+            RememberDockedPaneSize(container);
             ToolWindowContainerList.Remove(container);
+        }
+
+        // In touch screen mode a docked window (e.g. the control dialog pinned on the right side)
+        // loses its docking pane when closed, so the resized pane size would be lost. Remember
+        // the last pane size per dock side to restore it when the window reopens. Static, because
+        // the VBDockingManager instance is recreated when the root design reloads (e.g. after
+        // closing a BSO), which must not lose the remembered sizes.
+        private static readonly Dictionary<Dock, double> _LastDockedPaneWidths = new Dictionary<Dock, double>();
+        private static readonly Dictionary<Dock, double> _LastDockedPaneHeights = new Dictionary<Dock, double>();
+
+        internal static void DebugLogSize(string message)
+        {
+            try
+            {
+                System.IO.File.AppendAllText(
+                    System.IO.Path.Combine(System.IO.Path.GetTempPath(), "iPlus_VBDockingSize.log"),
+                    string.Format("{0:HH:mm:ss.fff} [{1}] {2}\r\n", DateTime.Now, System.Diagnostics.Process.GetCurrentProcess().Id, message));
+            }
+            catch { }
+        }
+
+        internal void RememberDockedPaneSize(VBDockingContainerBase container)
+        {
+            VBDockingPanelToolWindow panel = container != null ? container.VBDockingPanel as VBDockingPanelToolWindow : null;
+            DebugLogSize(string.Format("mgr={0} Remember(container) enter: container={1} panel={2} touch={3} panelState={4} dock={5} paneW={6} paneH={7}",
+                GetHashCode(),
+                container == null ? "null" : container.GetType().Name,
+                panel == null ? "null" : "yes",
+                ControlManager.TouchScreenMode,
+                panel == null ? "-" : panel.State.ToString(),
+                panel == null ? "-" : panel.Dock.ToString(),
+                panel == null ? "-" : panel.PaneWidth.ToString("0"),
+                panel == null ? "-" : panel.PaneHeight.ToString("0")));
+            if (panel == null || !ControlManager.TouchScreenMode)
+                return;
+            if (container.VBDesignContent == null
+                || VBDockingManager.GetContainer(container.VBDesignContent) != Global.VBDesignContainer.DockableWindow
+                || VBDockingManager.GetDockState(container.VBDesignContent) != Global.VBDesignDockState.Docked)
+            {
+                DebugLogSize(string.Format("Remember(container) SKIP: vbDesignContent={0} containerType={1} dockState={2}",
+                    container.VBDesignContent == null ? "null" : "set",
+                    container.VBDesignContent == null ? "-" : VBDockingManager.GetContainer(container.VBDesignContent).ToString(),
+                    container.VBDesignContent == null ? "-" : VBDockingManager.GetDockState(container.VBDesignContent).ToString()));
+                return;
+            }
+            if (panel.Dock == Dock.Left || panel.Dock == Dock.Right)
+            {
+                if (panel.PaneWidth > 20 && panel.PaneWidth < 1500)
+                {
+                    _LastDockedPaneWidths[panel.Dock] = panel.PaneWidth;
+                    PersistDockedPaneSizeToSettings(panel.Dock, panel.PaneWidth, true);
+                    DebugLogSize(string.Format("Remember(container) STORED width {0} for dock {1}. Dict: {2}", panel.PaneWidth.ToString("0"), panel.Dock, DictToString()));
+                }
+            }
+            else
+            {
+                if (panel.PaneHeight > 20 && panel.PaneHeight < 1500)
+                {
+                    _LastDockedPaneHeights[panel.Dock] = panel.PaneHeight;
+                    PersistDockedPaneSizeToSettings(panel.Dock, panel.PaneHeight, false);
+                    DebugLogSize(string.Format("Remember(container) STORED height {0} for dock {1}. Dict: {2}", panel.PaneHeight.ToString("0"), panel.Dock, DictToString()));
+                }
+            }
+        }
+
+        private const string DockedPaneSizeSettingsPrefix = "DockedPaneSize";
+
+        private static string GetDockedPaneSizeSettingsKey(Dock dock, bool isWidth)
+        {
+            return string.Format("{0}_{1}_{2}", DockedPaneSizeSettingsPrefix, dock, isWidth ? "W" : "H");
+        }
+
+        // Stores the size in the per-user DockWndPositions settings (same mechanism as floating
+        // window positions, saved on application exit), so the size also survives an application
+        // restart and the recreation of the VBDockingManager instance.
+        private void PersistDockedPaneSizeToSettings(Dock dock, double size, bool isWidth)
+        {
+            try
+            {
+                if (this.Root() == null || this.Root().RootPageWPF == null)
+                    return;
+                Rect rect = isWidth ? new Rect(0, 0, size, 0) : new Rect(0, 0, 0, size);
+                this.Root().RootPageWPF.StoreSettingsWndPos(new SettingsVBDesignWndPos(GetDockedPaneSizeSettingsKey(dock, isWidth), rect));
+            }
+            catch (Exception exw)
+            {
+                DebugLogSize("PersistDockedPaneSizeToSettings failed: " + exw.Message);
+            }
+        }
+
+        private double? RestoreDockedPaneSizeFromSettings(Dock dock, bool isWidth)
+        {
+            try
+            {
+                if (this.Root() == null || this.Root().RootPageWPF == null)
+                    return null;
+                SettingsVBDesignWndPos wndPos = this.Root().RootPageWPF.ReStoreSettingsWndPos(GetDockedPaneSizeSettingsKey(dock, isWidth)) as SettingsVBDesignWndPos;
+                if (wndPos == null)
+                    return null;
+                double size = isWidth ? wndPos.WndRect.Width : wndPos.WndRect.Height;
+                if (size > 20 && size < 1500)
+                    return size;
+            }
+            catch (Exception exr)
+            {
+                DebugLogSize("RestoreDockedPaneSizeFromSettings failed: " + exr.Message);
+            }
+            return null;
+        }
+
+        private string DictToString()
+        {
+            return "W[" + string.Join(",", _LastDockedPaneWidths.Select(kv => kv.Key + "=" + kv.Value.ToString("0"))) + "] H[" + string.Join(",", _LastDockedPaneHeights.Select(kv => kv.Key + "=" + kv.Value.ToString("0"))) + "]";
+        }
+
+        /// <summary>
+        /// Remembers the pane size directly from the panel. Called continuously from
+        /// VBDockingPanelToolWindow.SaveSize() while the pane is docked, so the last used
+        /// size is stored no matter which code path later closes/removes the window
+        /// (close button, removing the container or stopping the BSO).
+        /// </summary>
+        internal void RememberDockedPaneSize(VBDockingPanelToolWindow panel)
+        {
+            if (panel == null || !ControlManager.TouchScreenMode)
+                return;
+            if (panel.State != VBDockingPanelState.Docked)
+            {
+                DebugLogSize(string.Format("Remember(panel) SKIP: state={0} dock={1} paneW={2}", panel.State, panel.Dock, panel.PaneWidth.ToString("0")));
+                return;
+            }
+            foreach (VBDockingContainerBase container in panel.ContainerToolWindowsList)
+                RememberDockedPaneSize(container);
+        }
+
+        internal void RestoreStoredDockedPaneSize(VBDockingPanelToolWindow panel, UIElement vbDesignContent)
+        {
+            DebugLogSize(string.Format("mgr={0} Restore enter: panel={1} dock={2} touch={3} containerType={4} dockState={5} dict={6}",
+                GetHashCode(),
+                panel == null ? "null" : "yes",
+                panel == null ? "-" : panel.Dock.ToString(),
+                ControlManager.TouchScreenMode,
+                vbDesignContent == null ? "null" : VBDockingManager.GetContainer(vbDesignContent).ToString(),
+                vbDesignContent == null ? "-" : VBDockingManager.GetDockState(vbDesignContent).ToString(),
+                DictToString()));
+            if (panel == null || vbDesignContent == null || !ControlManager.TouchScreenMode)
+                return;
+            if (VBDockingManager.GetContainer(vbDesignContent) != Global.VBDesignContainer.DockableWindow
+                || VBDockingManager.GetDockState(vbDesignContent) != Global.VBDesignDockState.Docked)
+                return;
+            double size;
+            if (panel.Dock == Dock.Left || panel.Dock == Dock.Right)
+            {
+                if (_LastDockedPaneWidths.TryGetValue(panel.Dock, out size) && size > 20 && size < 1500)
+                {
+                    panel.PaneWidth = size;
+                    DebugLogSize(string.Format("Restore APPLIED width {0} for dock {1}", size.ToString("0"), panel.Dock));
+                }
+                else if ((size = RestoreDockedPaneSizeFromSettings(panel.Dock, true) ?? 0) > 20)
+                {
+                    panel.PaneWidth = size;
+                    _LastDockedPaneWidths[panel.Dock] = size;
+                    DebugLogSize(string.Format("Restore APPLIED width {0} for dock {1} (from settings)", size.ToString("0"), panel.Dock));
+                }
+                else
+                    DebugLogSize(string.Format("Restore NO stored width for dock {0}", panel.Dock));
+            }
+            else
+            {
+                if (_LastDockedPaneHeights.TryGetValue(panel.Dock, out size) && size > 20 && size < 1500)
+                {
+                    panel.PaneHeight = size;
+                    DebugLogSize(string.Format("Restore APPLIED height {0} for dock {1}", size.ToString("0"), panel.Dock));
+                }
+                else if ((size = RestoreDockedPaneSizeFromSettings(panel.Dock, false) ?? 0) > 20)
+                {
+                    panel.PaneHeight = size;
+                    _LastDockedPaneHeights[panel.Dock] = size;
+                    DebugLogSize(string.Format("Restore APPLIED height {0} for dock {1} (from settings)", size.ToString("0"), panel.Dock));
+                }
+                else
+                    DebugLogSize(string.Format("Restore NO stored height for dock {0}", panel.Dock));
+            }
         }
         #endregion
 
