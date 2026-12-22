@@ -169,7 +169,7 @@ namespace gip.bso.iplus
                 {
                     if (ShowUnSyncDesigns)
                     {
-                        _ACClassDesignList = new ObservableCollection<ACClassDesign>(CurrentACClass.Designs.Where(d => !d.XMLDesignUpdateDate.HasValue || !d.XMLDesign2UpdateDate.HasValue || d.XMLDesignUpdateDate.Value != d.XMLDesign2UpdateDate.Value));
+                        _ACClassDesignList = new ObservableCollection<ACClassDesign>(CurrentACClass.Designs.Where(d => !IACObjectDesign.AreUpdateDatesEqual(d.XMLDesignUpdateDate, d.XMLDesign2UpdateDate)));
                     }
                     else
                     {

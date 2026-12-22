@@ -570,6 +570,8 @@ namespace gip.core.layoutengine.avui
                 tbInsertDate.Text = acClassDesign.InsertDate.ToString();
                 tbUpdateDate.Text = acClassDesign.UpdateDate.ToString();
                 tbInfoACUrl.Text = acClassDesign.GetACUrl();
+                tbXMLDesignUpdateDate.Text = acClassDesign.XMLDesignUpdateDate.ToString();
+                tbXMLDesign2UpdateDate.Text = acClassDesign.XMLDesign2UpdateDate.ToString();
             }
             else
             {
@@ -585,6 +587,8 @@ namespace gip.core.layoutengine.avui
                 tblCaptionTranslation.Text = vbDesign.ACCaption;
                 tbInsertDate.Text = "";
                 tbUpdateDate.Text = "";
+                tbXMLDesignUpdateDate.Text = "";
+                tbXMLDesign2UpdateDate.Text = "";
                 tbInfoACUrl.Text = "";
             }
         }

@@ -577,6 +577,8 @@ namespace gip.core.layoutengine
                 tbInsertDate.Text = acClassDesign.InsertDate.ToString();
                 tbUpdateDate.Text = acClassDesign.UpdateDate.ToString();
                 tbInfoACUrl.Text = acClassDesign.GetACUrl();
+                tbXMLDesignUpdateDate.Text = acClassDesign.XMLDesignUpdateDate.ToString();
+                tbXMLDesign2UpdateDate.Text = acClassDesign.XMLDesign2UpdateDate.ToString();
             }
             else
             {
@@ -593,6 +595,8 @@ namespace gip.core.layoutengine
                 tbInsertDate.Text = "";
                 tbUpdateDate.Text = "";
                 tbInfoACUrl.Text = "";
+                tbXMLDesignUpdateDate.Text = "";
+                tbXMLDesign2UpdateDate.Text = "";
             }
         }
 

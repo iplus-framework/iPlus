@@ -40,6 +40,8 @@ namespace gip.core.datamodel
     [ACQueryInfoPrimary(Const.PackName_VarioSystem, Const.QueryPrefix + "ACFSItem", "en{'ACFSItem'}de{'ACFSItem'}", typeof(ACFSItem), "ACFSItem", Const.ACCaptionPrefix, Const.ACCaptionPrefix)]
     public class ACFSItem : IACContainerWithItems, IACObject, INotifyPropertyChanged, IVBDataCheckbox, IVBIsVisible
     {
+        public List<Msg> SetupPropertyMessages { get; set; }
+
         #region event
         public event ACFSItemChange OnACFSItemChange;
         #endregion

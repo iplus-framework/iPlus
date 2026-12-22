@@ -1328,8 +1328,13 @@ namespace gip.core.datamodel
         {
             get
             {
-                return XMLDesignUpdateDate.HasValue && XMLDesign2UpdateDate.HasValue && XMLDesignUpdateDate.Value == XMLDesign2UpdateDate.Value;
+                return AreUpdateDatesEqual(XMLDesignUpdateDate, XMLDesign2UpdateDate);
             }
+        }
+
+        public static bool AreUpdateDatesEqual(DateTime? updateDate, DateTime? updateDate2)
+        {
+            return IACObjectDesign.AreUpdateDatesEqual(updateDate, updateDate2);
         }
 
         protected override void OnPropertyChanged([CallerMemberName] string propertyName = "")

@@ -40,6 +40,24 @@ namespace gip.core.datamodel
         DateTime? XMLDesign2UpdateDate { get; set; }
 
         IACEntityObjectContext Context { get; }
+
+        static bool AreUpdateDatesEqual(DateTime? updateDate, DateTime? updateDate2)
+        {
+            if (!updateDate.HasValue || !updateDate2.HasValue)
+                return false;
+
+            DateTime first = updateDate.Value.AddTicks(-(updateDate.Value.Ticks % TimeSpan.TicksPerSecond));
+            DateTime second = updateDate2.Value.AddTicks(-(updateDate2.Value.Ticks % TimeSpan.TicksPerSecond));
+            return first == second;
+        }
+
+        bool AreDesignsSynchronized
+        {
+            get
+            {
+                return AreUpdateDatesEqual(XMLDesignUpdateDate, XMLDesign2UpdateDate);
+            }
+        }
     }
 }
 

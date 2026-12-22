@@ -27,6 +27,8 @@
                     <RowDefinition Height="30" />
                     <RowDefinition Height="30" />
                     <RowDefinition Height="30" />
+                    <RowDefinition Height="30" />
+                    <RowDefinition Height="30" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <local:VBTextBlock Text="Design name" Grid.Column="0" Grid.Row="0"/>
@@ -36,14 +38,18 @@
                 <local:VBTextBlock Text="ACUrl info" Grid.Column="0" Grid.Row="4"/>
                 <local:VBTextBlock Text="Insert date" Grid.Column="0" Grid.Row="5"/>
                 <local:VBTextBlock Text="Update date" Grid.Column="0" Grid.Row="6"/>
+                <local:VBTextBlock Text="XML Design Update Date" Grid.Column="0" Grid.Row="7"/>
+                <local:VBTextBlock Text="XML Design 2 Update Date" Grid.Column="0" Grid.Row="8"/>
 
                 <local:VBTextBox x:Name="tbInfoDesignFullName" Grid.Column="1" Grid.Row="0" IsReadOnly="True"/>
                 <local:VBTextBox x:Name="tblCaption" Grid.Column="1" Grid.Row="1" IsReadOnly="True"/>
                 <local:VBTextBox x:Name="tblCaptionTranslation" Grid.Column="1" Grid.Row="2" IsReadOnly="True"/>
                 <local:VBTextBox x:Name="tbInfoClassName" Grid.Column="1" Grid.Row="3" IsReadOnly="True"/>
-                <local:VBTextBox x:Name="tbInfoACUrl" Grid.Column="3" Grid.Row="4" IsReadOnly="True"/>
-                <local:VBTextBox x:Name="tbInsertDate" Grid.Column="3" Grid.Row="5" IsReadOnly="True"/>
-                <local:VBTextBox x:Name="tbUpdateDate" Grid.Column="3" Grid.Row="6" IsReadOnly="True"/>
+                <local:VBTextBox x:Name="tbInfoACUrl" Grid.Column="1" Grid.Row="4" IsReadOnly="True"/>
+                <local:VBTextBox x:Name="tbInsertDate" Grid.Column="1" Grid.Row="5" IsReadOnly="True"/>
+                <local:VBTextBox x:Name="tbUpdateDate" Grid.Column="1" Grid.Row="6" IsReadOnly="True"/>
+                <local:VBTextBox x:Name="tbXMLDesignUpdateDate" Grid.Column="1" Grid.Row="7" IsReadOnly="True"/>
+                <local:VBTextBox x:Name="tbXMLDesign2UpdateDate" Grid.Column="1" Grid.Row="8" IsReadOnly="True"/>
             </local:VBGrid>
         </local:VBTabItem>
     </local:VBTabControl>

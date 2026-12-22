@@ -391,19 +391,81 @@ namespace gip.core.datamodel
 
         public static void SetIACObjectProperties(IResources resource, IACEntityObjectContext db, ACFSItemContainer container, ACFSItem acFsItem, bool? setupKeyACIdentifier, List<Msg> msgList)
         {
+            DateTime now = DateTime.Now;
             ACFSItemChanges itemChange = null;
             List<ACObjectSerialPropertyContainerModel> acObjectPropertyModelList = ACObjectSerialHelper.GetPropertyList(acFsItem.ACObject, setupKeyACIdentifier);
+
+            IACObjectDesign objectDesign = acFsItem.ACObject as IACObjectDesign;
+            PropertyInfo xmlDesignProperty = null;
+            string storedXMLDesign = null;
+            bool xmlDesign2Exists = true;
+            if (objectDesign != null)
+            {
+                storedXMLDesign = objectDesign.XMLDesign;
+                xmlDesignProperty = acObjectPropertyModelList
+                    .SelectMany(x => x.Properties)
+                    .FirstOrDefault(pi => pi.Name == nameof(IACObjectDesign.XMLDesign));
+                PropertyInfo xmlDesign2Property = acObjectPropertyModelList
+                    .SelectMany(x => x.Properties)
+                    .FirstOrDefault(pi => pi.Name == nameof(IACObjectDesign.XMLDesign2));
+
+                if (xmlDesign2Property != null)
+                {
+                    ACObjectSerialPropertyContainerModel xmlDesign2Container = acObjectPropertyModelList
+                        .FirstOrDefault(x => x.Properties.Contains(xmlDesign2Property));
+                    xmlDesign2Exists = xmlDesign2Container != null
+                        && acFsItem.ReadPropertyValue(xmlDesign2Property, xmlDesign2Container.PropertyType).Key;
+                }
+
+                if (xmlDesignProperty != null)
+                {
+                    ACObjectSerialPropertyContainerModel xmlDesignContainer = acObjectPropertyModelList
+                        .FirstOrDefault(x => x.Properties.Contains(xmlDesignProperty));
+                    if (xmlDesignContainer != null)
+                    {
+                        KeyValuePair<bool, string> xmlDesignValue = acFsItem.ReadPropertyValue(xmlDesignProperty, xmlDesignContainer.PropertyType);
+                        if (xmlDesignValue.Key)
+                        {
+                            try
+                            {
+                                itemChange = ACObjectSerialHelper.SetProperty(db, resource, container, acFsItem.ACObject, xmlDesignProperty, xmlDesignContainer.PropertyType, xmlDesignValue.Value);
+                                if (itemChange != null)
+                                    acFsItem.AddItemChange(itemChange);
+                            }
+                            catch (Exception ec)
+                            {
+                                Msg msg = new Msg()
+                                {
+                                    MessageLevel = eMsgLevel.Error,
+                                    Message = string.Format("Unable set property {0} for {1}! Exception: {2}", xmlDesignProperty.Name, acFsItem.ACObjectACUrl, ec.Message)
+                                };
+
+                                if (msgList != null)
+                                    msgList.Add(msg);
+                                throw (new Exception(msg.Message, ec));
+                            }
+                        }
+                    }
+                }
+            }
+
+            bool xmlDesignChanged = objectDesign != null
+                && !string.Equals(storedXMLDesign, objectDesign.XMLDesign, StringComparison.Ordinal);
+
             foreach (ACObjectSerialPropertyContainerModel acObjectPropertyModel in acObjectPropertyModelList)
             {
                 foreach (PropertyInfo pi in acObjectPropertyModel.Properties)
                 {
+                    if (xmlDesignProperty != null && pi == xmlDesignProperty)
+                        continue;
+
                     KeyValuePair<bool, string> propertyValue = acFsItem.ReadPropertyValue(pi, acObjectPropertyModel.PropertyType);
                     if (!propertyValue.Key)
                     {
                         // Design from V4 without Avalonia Design:
                         if (pi.Name == nameof(ACClassDesign.XMLDesignUpdateDate) && acFsItem.ACObject is ACClassDesign design)
                         {
-                            design.XMLDesignUpdateDate = DateTime.Now;
+                            design.XMLDesignUpdateDate = now;
                         }
                         continue; // Continue for not defined values in XML (but in property list)
                     }
@@ -428,6 +490,27 @@ namespace gip.core.datamodel
                             msgList.Add(msg);
                         throw (new Exception(msg.Message, ec));
                     }
+                }
+            }
+
+            // If ZIP-File was exported in legacy V4 format, convert XMLDesign to XMLDesign2 for Avalonia if XMLDesign has changed in V5 after import
+            if (objectDesign != null
+                && !xmlDesign2Exists
+                && xmlDesignChanged
+                && !string.IsNullOrEmpty(objectDesign.XMLDesign))
+            {
+                objectDesign.XMLDesign2 = XAMLConversionHelper.ConvertWpfToAvaloniaXaml(objectDesign.XMLDesign);
+                objectDesign.XMLDesignUpdateDate = now;
+                objectDesign.XMLDesign2UpdateDate = objectDesign.XMLDesignUpdateDate;
+
+                if (msgList != null)
+                {
+                    msgList.Add(new Msg()
+                    {
+                        Source = "ACObjectSerialHelper",
+                        MessageLevel = eMsgLevel.Warning,
+                        Message = string.Format("Avalonia design '{0}' was automatically converted from the imported WPF design. Please verify the converted GUI.", acFsItem.ACObjectACUrl)
+                    });
                 }
             }
         }

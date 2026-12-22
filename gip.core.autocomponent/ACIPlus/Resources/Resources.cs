@@ -403,6 +403,7 @@ namespace gip.core.autocomponent
         {
             List<Msg> tmpMsgList = new List<Msg>();
             rootACObjectItem.SetupProperties(tmpMsgList);
+            rootACObjectItem.SetupPropertyMessages = tmpMsgList;
             if(Worker != null)
             {
                 foreach (Msg msg in tmpMsgList)

@@ -1004,7 +1004,7 @@ namespace gip.bso.iplus
             return
                 ! ShowUnSyncDesigns
                 || classInfoItem.ValueT == null
-                || ShowUnSyncDesigns && classInfoItem.ValueT.ACClassDesign_ACClass.Any(x => !x.XMLDesignUpdateDate.HasValue || !x.XMLDesign2UpdateDate.HasValue || x.XMLDesignUpdateDate.Value != x.XMLDesign2UpdateDate.Value);
+                || ShowUnSyncDesigns && classInfoItem.ValueT.ACClassDesign_ACClass.Any(x => !IACObjectDesign.AreUpdateDatesEqual(x.XMLDesignUpdateDate, x.XMLDesign2UpdateDate));
         }
 
         protected ACProjectManager.PresentationMode ProjectTreePresentationMode

@@ -131,6 +131,18 @@ namespace gip.core.ControlScriptSync
                         item.ExtractToFolder();
                         IResources resources = Activator.CreateInstance(TypeAnalyser.GetTypeInAssembly("gip.core.autocomponent.Resources")) as IResources;
                         ACFSItem rootItem = resources.Dir(db, fsContainer, item.FullDirectoryName, true);
+                        if (rootItem.SetupPropertyMessages != null)
+                        {
+                            foreach (Msg msg in rootItem.SetupPropertyMessages.Where(c => c.MessageLevel == eMsgLevel.Warning))
+                            {
+                                OnMessage(new SyncMessage()
+                                {
+                                    Source = msg.Source,
+                                    MessageLevel = MessageLevel.Warning,
+                                    Message = msg.Message
+                                });
+                            }
+                        }
                         MsgWithDetails importConflictMessages = new MsgWithDetails();
                         rootItem.CallAction(ACFSItemOperations.ProcessUpdateDate, importConflictMessages, item.FileName);
                         List<Msg> importConflictErrorMessages = importConflictMessages.MsgDetails.Where(c => c.MessageLevel == eMsgLevel.Error).ToList();
