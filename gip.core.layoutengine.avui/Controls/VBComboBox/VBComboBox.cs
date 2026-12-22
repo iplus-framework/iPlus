@@ -18,6 +18,7 @@ using Avalonia.Threading;
 using Avalonia;
 using System.Collections;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using gip.ext.designer.avui;
 using Avalonia.Markup.Xaml.Templates;
 using Avalonia.Controls.Templates;
@@ -367,6 +368,8 @@ namespace gip.core.layoutengine.avui
         bool _Loaded = false;
         private bool _SuppressSelectionWriteback = false;
         private bool _TextChangeInProgress = false;
+        private bool _SelectionPropertyChangeInProgress = false;
+        private bool _EnsureSelectionCompositePending = false;
 
         protected virtual void InitVBControl()
         {
@@ -543,23 +546,7 @@ namespace gip.core.layoutengine.avui
                         {
                             if (NavSearchOnACAccess())
                             {
-                                ACAccessComposite = new ObservableCollection<object>();
-                                
-                                var binding = new Binding
-                                {
-                                    Source = ACAccess,
-                                    Path = "NavObjectList",
-                                    Mode = BindingMode.OneWay
-                                };
-                                // In Avalonia, we handle composite collections differently
-                                // For now, just use direct binding to ACAccess.NavObjectList
-                                this.Bind(ItemsSourceProperty, binding);
-
-                                object selectedValue = ContextACObject.ACUrlCommand(VBContent);
-                                if (selectedValue != null)
-                                {
-                                    ACAccessComposite.Add(selectedValue);
-                                }
+                                InitializeAccessComposite(ACAccess, nameof(IAccess.NavObjectList));
                             }
                             else
                             {
@@ -753,27 +740,18 @@ namespace gip.core.layoutengine.avui
                         if (!String.IsNullOrEmpty(selectedValuePath))
                             this.SelectedValueBinding = new Binding(selectedValuePath);
 
-                        if (dcACTypeInfo is ACClassProperty acProp && acProp.IsInput)
+                        _SelectionWriteBackEnabled = dcACTypeInfo is ACClassProperty acProp && acProp.IsInput;
+                        // Bind through SelectedItemSourceProperty for both input and read-only properties.
+                        // This allows the value coming from the model to be inserted into ACAccessComposite
+                        // before it is assigned to SelectedItem (Avalonia resets SelectedItem to null when
+                        // the value is not contained in ItemsSource - e.g. a query result truncated by TakeCount).
+                        var binding2 = new Binding
                         {
-                            // TwoWay via the guarded intermediate property. See SelectedItemSourceProperty.
-                            var binding2 = new Binding
-                            {
-                                Source = dcSource,
-                                Path = dcPath,
-                                Mode = BindingMode.TwoWay
-                            };
-                            this.Bind(SelectedItemSourceProperty, binding2);
-                        }
-                        else
-                        {
-                            var binding2 = new Binding
-                            {
-                                Source = dcSource,
-                                Path = dcPath,
-                                Mode = BindingMode.OneWay
-                            };
-                            this.Bind(SelectedItemProperty, binding2);
-                        }
+                            Source = dcSource,
+                            Path = dcPath,
+                            Mode = _SelectionWriteBackEnabled ? BindingMode.TwoWay : BindingMode.OneWay
+                        };
+                        this.Bind(SelectedItemSourceProperty, binding2);
                     }
                 }
 
@@ -799,23 +777,7 @@ namespace gip.core.layoutengine.avui
         {
             if (ACAccess != null)
             {
-                ACAccessComposite = new ObservableCollection<object>();
-                
-                var binding = new Binding
-                {
-                    Source = dsSource,
-                    Mode = BindingMode.OneWay
-                };
-                if (!string.IsNullOrEmpty(dsPath))
-                    binding.Path = dsPath;
-                // For Avalonia, bind directly to the source
-                this.Bind(ItemsSourceProperty, binding);
-
-                object selectedValue = ContextACObject.ACUrlCommand(VBContent);
-                if (selectedValue != null)
-                {
-                    ACAccessComposite.Add(selectedValue);
-                }
+                InitializeAccessComposite(dsSource, dsPath);
             }
             else
             {
@@ -830,6 +792,232 @@ namespace gip.core.layoutengine.avui
                 }
                 this.Bind(ItemsSourceProperty, binding);
             }
+        }
+
+        private void InitializeAccessComposite(object listSource, string listPath)
+        {
+            DetachAccessCompositeListSource();
+            _CompositeExtraItem = null;
+            ACAccessComposite = new ObservableCollection<object>();
+
+            this.Bind(ItemsSourceProperty, new Binding
+            {
+                Source = this,
+                Path = nameof(ACAccessComposite),
+                Mode = BindingMode.OneWay
+            });
+
+            if (listSource == null)
+            {
+                RebuildAccessComposite(null);
+                return;
+            }
+
+            if (string.IsNullOrEmpty(listPath))
+                SetValue(AccessCompositeListSourceProperty, listSource as IEnumerable);
+            else
+            {
+                this.Bind(AccessCompositeListSourceProperty, new Binding
+                {
+                    Source = listSource,
+                    Path = listPath,
+                    Mode = BindingMode.OneWay
+                });
+            }
+        }
+
+        private void OnAccessCompositeListSourceChanged(IEnumerable newList)
+        {
+            AttachObservedListCollection(newList);
+            if (!_IsRebuildingAccessComposite)
+                RebuildAccessComposite(newList);
+        }
+
+        private void AttachObservedListCollection(IEnumerable list)
+        {
+            INotifyCollectionChanged collection = list as INotifyCollectionChanged;
+            if (ReferenceEquals(_ObservedListCollection, collection))
+                return;
+
+            if (_ObservedListCollection != null)
+                _ObservedListCollection.CollectionChanged -= ObservedListCollection_CollectionChanged;
+
+            _ObservedListCollection = collection;
+
+            if (_ObservedListCollection != null)
+                _ObservedListCollection.CollectionChanged += ObservedListCollection_CollectionChanged;
+        }
+
+        private void DetachAccessCompositeListSource()
+        {
+            _IsRebuildingAccessComposite = true;
+            try
+            {
+                ClearValue(AccessCompositeListSourceProperty);
+            }
+            finally
+            {
+                _IsRebuildingAccessComposite = false;
+            }
+
+            if (_ObservedListCollection != null)
+            {
+                _ObservedListCollection.CollectionChanged -= ObservedListCollection_CollectionChanged;
+                _ObservedListCollection = null;
+            }
+        }
+
+        private void ObservedListCollection_CollectionChanged(object sender, NotifyCollectionChangedEventArgs e)
+        {
+            if (_IsRebuildingAccessComposite)
+                return;
+
+            IEnumerable list = sender as IEnumerable ?? GetValue(AccessCompositeListSourceProperty);
+            if (!Dispatcher.UIThread.CheckAccess())
+            {
+                Dispatcher.UIThread.Post(() => RebuildAccessComposite(list), DispatcherPriority.Normal);
+                return;
+            }
+            RebuildAccessComposite(list);
+        }
+
+        private void RebuildAccessComposite(IEnumerable listItems)
+        {
+            if (ACAccessComposite == null || _IsRebuildingAccessComposite)
+                return;
+
+            if (_SelectionPropertyChangeInProgress)
+            {
+                // Replacing ItemsSource while Avalonia's SelectionModel is committing a selection
+                // change corrupts its internal state. Defer the refresh until the selection change
+                // has completed.
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (ACAccessComposite != null)
+                        RebuildAccessComposite(GetValue(AccessCompositeListSourceProperty));
+                }, DispatcherPriority.Normal);
+                return;
+            }
+
+            if (!Dispatcher.UIThread.CheckAccess())
+            {
+                Dispatcher.UIThread.Post(() => RebuildAccessComposite(listItems), DispatcherPriority.Normal);
+                return;
+            }
+
+            _IsRebuildingAccessComposite = true;
+            try
+            {
+                object selectedValue = GetCurrentSourceValue();
+                ObservableCollection<object> composite = new ObservableCollection<object>();
+                if (listItems != null)
+                {
+                    foreach (object item in listItems)
+                        composite.Add(item);
+                }
+
+                _CompositeExtraItem = null;
+                if (selectedValue != null && !ContainsCompositeItem(composite, selectedValue))
+                {
+                    composite.Add(selectedValue);
+                    _CompositeExtraItem = selectedValue;
+                }
+
+                ACAccessComposite = composite;
+            }
+            finally
+            {
+                _IsRebuildingAccessComposite = false;
+            }
+        }
+
+        private void EnsureSelectedItemInAccessComposite(object item)
+        {
+            if (ACAccessComposite == null)
+                return;
+
+            if (item == null)
+            {
+                if (_CompositeExtraItem == null)
+                    return;
+            }
+            else if (Equals(_CompositeExtraItem, item))
+            {
+                return;
+            }
+            else if (_CompositeExtraItem == null && ContainsCompositeItem(ACAccessComposite, item))
+            {
+                return;
+            }
+
+            _ACAccessCompositeChanging = true;
+            try
+            {
+                RemoveExtraSelectedItem();
+                if (item != null && !ContainsCompositeItem(ACAccessComposite, item))
+                {
+                    ACAccessComposite.Add(item);
+                    _CompositeExtraItem = item;
+                }
+            }
+            catch (Exception ec)
+            {
+                string msg = ec.Message;
+                if (ec.InnerException != null && ec.InnerException.Message != null)
+                    msg += " Inner:" + ec.InnerException.Message;
+
+                if (datamodel.Database.Root != null && datamodel.Database.Root.Messages != null && datamodel.Database.Root.InitState == ACInitState.Initialized)
+                    datamodel.Database.Root.Messages.LogException("VBComboBox", "EnsureSelectedItemInAccessComposite", msg);
+            }
+            finally
+            {
+                _ACAccessCompositeChanging = false;
+            }
+        }
+
+        private void RemoveExtraSelectedItem()
+        {
+            if (ACAccessComposite == null || _CompositeExtraItem == null)
+                return;
+
+            object extraItem = _CompositeExtraItem;
+            _CompositeExtraItem = null;
+            for (int i = ACAccessComposite.Count - 1; i >= 0; i--)
+            {
+                if (Equals(ACAccessComposite[i], extraItem))
+                {
+                    ACAccessComposite.RemoveAt(i);
+                    break;
+                }
+            }
+        }
+
+        private static bool ContainsCompositeItem(ICollection<object> items, object item)
+        {
+            foreach (object existingItem in items)
+            {
+                if (Equals(existingItem, item))
+                    return true;
+            }
+            return false;
+        }
+
+        private object GetCurrentSourceValue()
+        {
+            if (IsSet(SelectedItemSourceProperty))
+                return GetValue(SelectedItemSourceProperty);
+
+            if (_Initialized && ContextACObject != null && !String.IsNullOrEmpty(VBContent))
+            {
+                try
+                {
+                    return ContextACObject.ACUrlCommand(VBContent);
+                }
+                catch
+                {
+                }
+            }
+            return null;
         }
 
         public void ResolveSearchPath(List<ACColumnItem> vbShowColumns, IACType dsACTypeInfo, IACType dcACTypeInfo, out string textPath, out bool isACValueItem, out string selectedValuePath)
@@ -929,6 +1117,9 @@ namespace gip.core.layoutengine.avui
             _ACTypeInfo = null;
             ACAccess = null;
 
+            DetachAccessCompositeListSource();
+            _CompositeExtraItem = null;
+            _SelectionWriteBackEnabled = false;
             this.ClearAllBindings();
             _LastKnownBSOACComponent = null;
             ItemsSource = null;
@@ -985,46 +1176,33 @@ namespace gip.core.layoutengine.avui
 
             UpdateHasValueState();
             UpdateControlMode();
-            if (ACAccessComposite != null)
-            {
-                if (_ACAccessCompositeChanging)
-                    return;
-                
-                try
-                {
-                    _ACAccessCompositeChanging = true;
-                    object addedItem = SelectedItem;
-                    object lastSelectedItem = ACAccessComposite.Count > 1 ? ACAccessComposite[1] : null;
-                    if (lastSelectedItem != null)
-                    {
-                        if (lastSelectedItem != addedItem)
-                        {
-                            ACAccessComposite.Remove(lastSelectedItem);
-                            if (addedItem != null)
-                            {
-                                ACAccessComposite.Add(addedItem);
-                            }
-                        }
-                    }
-                    else if (addedItem != null)
-                    {
-                        ACAccessComposite.Add(addedItem);
-                    }
-                }
-                catch (Exception ec)
-                {
-                    string msg = ec.Message;
-                    if (ec.InnerException != null && ec.InnerException.Message != null)
-                        msg += " Inner:" + ec.InnerException.Message;
+            if (ACAccessComposite != null && !_ACAccessCompositeChanging)
+                ScheduleEnsureSelectedItemInAccessComposite();
+        }
 
-                    if (datamodel.Database.Root != null && datamodel.Database.Root.Messages != null && datamodel.Database.Root.InitState == ACInitState.Initialized)
-                        datamodel.Database.Root.Messages.LogException("VBComboBox", "OnSelectedItemChanged", msg);
-                }
-                finally
+        private void ScheduleEnsureSelectedItemInAccessComposite()
+        {
+            if (!Dispatcher.UIThread.CheckAccess())
+            {
+                Dispatcher.UIThread.Post(() =>
                 {
-                    _ACAccessCompositeChanging = false;
-                }
+                    if (ACAccessComposite != null && !_ACAccessCompositeChanging)
+                        EnsureSelectedItemInAccessComposite(SelectedItem);
+                }, DispatcherPriority.Normal);
+                return;
             }
+
+            if (_EnsureSelectionCompositePending)
+                return;
+            _EnsureSelectionCompositePending = true;
+            // Mutating ItemsSource synchronously from a selection change handler runs while
+            // Avalonia's SelectionModel is still committing the change and corrupts its state.
+            Dispatcher.UIThread.Post(() =>
+            {
+                _EnsureSelectionCompositePending = false;
+                if (ACAccessComposite != null && !_ACAccessCompositeChanging)
+                    EnsureSelectedItemInAccessComposite(SelectedItem);
+            }, DispatcherPriority.Normal);
         }
 
         private void AttachControlModeUpdateSource(object source)
@@ -1091,7 +1269,7 @@ namespace gip.core.layoutengine.avui
             }
             if (SelectedItem == null
                 && ACAccessComposite != null
-                && ACAccessComposite.Count == 1
+                && _CompositeExtraItem == null
                 && ACAccess != null
                 && !String.IsNullOrEmpty(_EditableTextBoxSite2.Text)
                 && ACAccess.NavACQueryDefinition.TakeCount > 0)
@@ -1099,24 +1277,7 @@ namespace gip.core.layoutengine.avui
                 object foundItem = ACAccess.OneTimeSearchFirstOrDefault(_EditableTextBoxSite2.Text);
                 if (foundItem != null)
                 {
-                    try
-                    {
-                        _ACAccessCompositeChanging = true;
-                        ACAccessComposite.Add(foundItem);
-                    }
-                    catch (Exception ec)
-                    {
-                        string msg = ec.Message;
-                        if (ec.InnerException != null && ec.InnerException.Message != null)
-                            msg += " Inner:" + ec.InnerException.Message;
-
-                        if (datamodel.Database.Root != null && datamodel.Database.Root.Messages != null && datamodel.Database.Root.InitState == ACInitState.Initialized)
-                            datamodel.Database.Root.Messages.LogException("VBComboBox", "_EditableTextBoxSite2_LostFocus", msg);
-                    }
-                    finally
-                    {
-                        _ACAccessCompositeChanging = false;
-                    }
+                    EnsureSelectedItemInAccessComposite(foundItem);
                     SelectedItem = foundItem;
                 }
                 else
@@ -1280,7 +1441,14 @@ namespace gip.core.layoutengine.avui
             set { SetValue(ACAccessCompositeProperty, value); }
         }
 
+        private static readonly StyledProperty<IEnumerable> AccessCompositeListSourceProperty =
+            AvaloniaProperty.Register<VBComboBox, IEnumerable>("AccessCompositeListSource");
+
         private bool _ACAccessCompositeChanging = false;
+        private INotifyCollectionChanged _ObservedListCollection;
+        private object _CompositeExtraItem;
+        private bool _IsRebuildingAccessComposite;
+        private bool _SelectionWriteBackEnabled;
 
         #endregion
 
@@ -1373,7 +1541,7 @@ namespace gip.core.layoutengine.avui
         /// </summary>
         private void WriteSelectionToSource()
         {
-            if (ContextACObject == null || String.IsNullOrEmpty(VBContent) || !IsSet(SelectedItemSourceProperty))
+            if (ContextACObject == null || String.IsNullOrEmpty(VBContent) || !_SelectionWriteBackEnabled || !IsSet(SelectedItemSourceProperty))
                 return;
 
             object sourceValue = null;
@@ -1389,10 +1557,31 @@ namespace gip.core.layoutengine.avui
             if (Equals(SelectedItem, sourceValue))
                 return; // Echo of a source-initiated change
 
-            if (SelectedItem == null && sourceValue != null && !_TextChangeInProgress)
-                return; // Spurious reset: never sever the entity's current value with null
+            if (SelectedItem == null && sourceValue != null)
+            {
+                // While typing in an editable ComboBox, Avalonia's TextChanged clears
+                // SelectedItem as soon as the text does not exactly match an item. Only treat
+                // this as clearing the value if the text was cleared completely and the bound
+                // property allows null (never sever required EF associations).
+                bool textCleared = _TextChangeInProgress && string.IsNullOrEmpty(Text);
+                ACClassProperty acProperty = _ACTypeInfo as ACClassProperty;
+                if (!textCleared || (acProperty != null && !acProperty.IsNullable))
+                    return;
+            }
 
-            SetValue(SelectedItemSourceProperty, SelectedItem);
+            try
+            {
+                SetValue(SelectedItemSourceProperty, SelectedItem);
+            }
+            catch (Exception ec)
+            {
+                string msg = ec.Message;
+                if (ec.InnerException != null && ec.InnerException.Message != null)
+                    msg += " Inner:" + ec.InnerException.Message;
+
+                if (datamodel.Database.Root != null && datamodel.Database.Root.Messages != null && datamodel.Database.Root.InitState == ACInitState.Initialized)
+                    datamodel.Database.Root.Messages.LogException("VBComboBox", "WriteSelectionToSource", msg);
+            }
         }
 
         protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
@@ -1415,25 +1604,30 @@ namespace gip.core.layoutengine.avui
                     _SuppressSelectionWriteback = false;
                 }
                 // Re-establish the selection from the bound source value once the new items
-                // are present. If the item is still not contained, the selection model clears
-                // SelectedItem again, which is harmless now (WriteSelectionToSource never
-                // forwards spurious nulls to the entity).
-                if (IsSet(SelectedItemSourceProperty))
-                {
-                    var sourceValue = GetValue(SelectedItemSourceProperty);
-                    if (!Equals(SelectedItem, sourceValue))
-                        SelectedItem = sourceValue;
-                }
+                // are present. If the item is not contained, it is added to ACAccessComposite
+                // first (equivalent to WPF's CompositeCollection handling).
+                object sourceValue = GetCurrentSourceValue();
+                EnsureSelectedItemInAccessComposite(sourceValue);
+                if (!Equals(SelectedItem, sourceValue))
+                    SelectedItem = sourceValue;
                 return;
+            }
+
+            if (change.Property == AccessCompositeListSourceProperty)
+            {
+                OnAccessCompositeListSourceChanged(change.NewValue as IEnumerable);
             }
 
             if (change.Property == SelectedItemSourceProperty)
             {
                 // The entity property has changed -> mirror it into the selection.
-                // If the item is not contained in Items the selection model clears the
-                // selection again; the resulting null is not written back (guard below).
+                // If the item is not contained in the truncated query result, add it to
+                // ACAccessComposite first so that the selection model accepts it.
                 if (!Equals(SelectedItem, change.NewValue))
+                {
+                    EnsureSelectedItemInAccessComposite(change.NewValue);
                     SelectedItem = change.NewValue;
+                }
             }
 
             if (change.Property == SelectedItemProperty && _SuppressSelectionWriteback)
@@ -1446,10 +1640,19 @@ namespace gip.core.layoutengine.avui
 
             if (change.Property == SelectedItemProperty)
             {
-                WriteSelectionToSource();
-                UpdateHasValueState();
-                OnSelectedItemChanged();
-                CollapseEditableTextBoxSelection();
+                bool previousSelectionPropertyChangeInProgress = _SelectionPropertyChangeInProgress;
+                _SelectionPropertyChangeInProgress = true;
+                try
+                {
+                    WriteSelectionToSource();
+                    UpdateHasValueState();
+                    OnSelectedItemChanged();
+                    CollapseEditableTextBoxSelection();
+                }
+                finally
+                {
+                    _SelectionPropertyChangeInProgress = previousSelectionPropertyChangeInProgress;
+                }
             }
             else if (change.Property == SelectedValueProperty)
             {
@@ -1821,12 +2024,9 @@ namespace gip.core.layoutengine.avui
                     navSearchExecuted = acComponent.ExecuteNavSearch(ACAccess);
                 if (!navSearchExecuted)
                     navSearchExecuted = ACAccess.NavSearch();
-                if (navSearchExecuted && refreshAccessComposite && ACAccessComposite != null)
-                {
-                    // In Avalonia, we would handle refresh differently
-                    // For now, just force a refresh of the items source
-                    var binding = this.GetBindingObservable(ItemsSourceProperty);
-                }
+                // A successful NavSearch replaces ACAccess.NavObjectList and raises PropertyChanged
+                // for it. The binding to AccessCompositeListSourceProperty refreshes ACAccessComposite
+                // automatically, so no explicit refresh is needed here.
             }
             catch (Exception e)
             {
