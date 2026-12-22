@@ -174,7 +174,21 @@ namespace gip.core.layoutengine
         {
             try
             {
-                this.Close();
+                VBDockingPanelToolWindow toolWindow = VBDockingPanel as VBDockingPanelToolWindow;
+                if (toolWindow != null
+                    && toolWindow.State != VBDockingPanelState.FloatingWindow
+                    && toolWindow.State != VBDockingPanelState.DockableWindow)
+                {
+                    // A docked/auto-hidden pane is not hosted in VBDockingPanelToolWindowUndocked,
+                    // which is the only place that reacts to the container's Closing event.
+                    // Close it the same way as the pane's title-bar close button does.
+                    toolWindow.Hide();
+                    toolWindow.SwitchToCloseWindow();
+                }
+                else
+                {
+                    this.Close();
+                }
             }
             catch (Exception e)
             {
