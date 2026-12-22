@@ -366,6 +366,7 @@ namespace gip.core.layoutengine.avui
         private string _ControlModeUpdatePropertyName;
         bool _Loaded = false;
         private bool _SuppressSelectionWriteback = false;
+        private bool _TextChangeInProgress = false;
 
         protected virtual void InitVBControl()
         {
@@ -1365,8 +1366,10 @@ namespace gip.core.layoutengine.avui
         /// <summary>
         /// Writes a user-made selection change back to the entity property via the
         /// SelectedItemSource TwoWay binding. Echoes of source-initiated changes are skipped,
-        /// and a null selection is never written back while the source still holds a value
-        /// (spurious reset of the selection model, e.g. during an ItemsSource refresh).
+        /// and a null selection is not written back while the source still holds a value
+        /// (spurious reset of the selection model, e.g. during an ItemsSource refresh),
+        /// unless the null selection originates from editing the editable text (e.g. the user
+        /// cleared the text with Backspace - matches WPF behaviour).
         /// </summary>
         private void WriteSelectionToSource()
         {
@@ -1386,7 +1389,7 @@ namespace gip.core.layoutengine.avui
             if (Equals(SelectedItem, sourceValue))
                 return; // Echo of a source-initiated change
 
-            if (SelectedItem == null && sourceValue != null)
+            if (SelectedItem == null && sourceValue != null && !_TextChangeInProgress)
                 return; // Spurious reset: never sever the entity's current value with null
 
             SetValue(SelectedItemSourceProperty, SelectedItem);
@@ -1453,7 +1456,26 @@ namespace gip.core.layoutengine.avui
                 UpdateHasValueState();
             }
 
-            base.OnPropertyChanged(change);
+            if (change.Property == TextProperty)
+            {
+                // ComboBox.TextProperty changes run ComboBox.TextChanged, which updates
+                // SelectedItem based on the item text match. Mark the text change so that
+                // clearing the text (no match -> SelectedItem = null) is written back to the
+                // source, unlike spurious selection resets.
+                _TextChangeInProgress = true;
+                try
+                {
+                    base.OnPropertyChanged(change);
+                }
+                finally
+                {
+                    _TextChangeInProgress = false;
+                }
+            }
+            else
+            {
+                base.OnPropertyChanged(change);
+            }
             if (change.Property == ACCompInitStateProperty)
                 InitStateChanged();
             else if (change.Property == BSOACComponentProperty)

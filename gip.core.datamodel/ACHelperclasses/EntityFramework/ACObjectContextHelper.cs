@@ -9,6 +9,7 @@ using System.Reflection;
 using System.Threading;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace gip.core.datamodel
 {
@@ -273,6 +274,7 @@ namespace gip.core.datamodel
                         foreach (EntityEntry entityEntry in entityStateList)
                         {
                             entityEntry.Reload();
+                            RestoreReferenceNavigationsAfterReload(entityEntry);
                         }
                     }
                 }
@@ -409,6 +411,71 @@ namespace gip.core.datamodel
             }
 
             return msgWithDetails;
+        }
+
+        /// <summary>
+        /// Reload() only restores scalar properties and does not repair reference navigation properties
+        /// whose backing field was cleared before a required relationship threw an
+        /// InvalidOperationException (conceptual null) in EntityBase.SetProperty and the exception
+        /// was swallowed. Because the relationship snapshot of a non-nullable foreign key never changes,
+        /// EF does not run navigation fixup during Reload() in that case. This method re-synchronizes
+        /// loaded reference navigations from the foreign key values after the entity was reloaded.
+        /// </summary>
+        private void RestoreReferenceNavigationsAfterReload(EntityEntry entityEntry)
+        {
+            if (entityEntry == null || entityEntry.State != EntityState.Unchanged)
+                return;
+
+            VBEntityObject entity = entityEntry.Entity as VBEntityObject;
+            List<string> navigationNames = null;
+
+            foreach (INavigation navigation in entityEntry.Metadata.GetNavigations())
+            {
+                if (navigation.IsCollection || !navigation.IsOnDependent)
+                    continue;
+
+                ReferenceEntry referenceEntry = entityEntry.Reference(navigation.Name);
+                if (!referenceEntry.IsLoaded)
+                    continue;
+
+                if (referenceEntry.CurrentValue == null)
+                {
+                    IReadOnlyList<IProperty> foreignKeyProperties = navigation.ForeignKey.Properties;
+                    object[] keyValues = new object[foreignKeyProperties.Count];
+                    bool hasNullKeyValue = false;
+                    for (int i = 0; i < foreignKeyProperties.Count; i++)
+                    {
+                        object keyValue = entityEntry.Property(foreignKeyProperties[i].Name).CurrentValue;
+                        if (keyValue == null)
+                        {
+                            hasNullKeyValue = true;
+                            break;
+                        }
+                        keyValues[i] = keyValue;
+                    }
+                    if (hasNullKeyValue)
+                        continue;
+
+                    object principal = _ObjectContext.Find(navigation.TargetEntityType.ClrType, keyValues);
+                    if (principal == null)
+                        continue;
+
+                    referenceEntry.CurrentValue = principal;
+                }
+
+                if (navigationNames == null)
+                    navigationNames = new List<string>();
+                navigationNames.Add(navigation.Name);
+            }
+
+            // Navigation properties are configured with PropertyAccessMode.Field, so EF writes
+            // the backing field directly without raising PropertyChanged. Notify bindings explicitly
+            // for all loaded reference navigations because Reload()/fixup may have restored them silently.
+            if (entity != null && navigationNames != null)
+            {
+                foreach (string navigationName in navigationNames)
+                    entity.OnEntityPropertyChanged(navigationName);
+            }
         }
 
 
