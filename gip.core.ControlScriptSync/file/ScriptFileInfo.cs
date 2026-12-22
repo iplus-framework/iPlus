@@ -87,20 +87,35 @@ namespace gip.core.ControlScriptSync.file
             {
                 foreach (ZipArchiveEntry entry in archive.Entries)
                 {
-                    // Ersetze Backslashes durch systemkonforme Trenner
+                    // ZIP packages created on Windows may use backslashes in entry names.
                     string effectivePath = entry.FullName.Replace('\\', Path.DirectorySeparatorChar);
-                    string destinationPath = Path.Combine(System.IO.Path.GetTempPath(), effectivePath);
+                    string tempPath = Path.GetFullPath(System.IO.Path.GetTempPath());
+                    string destinationPath = Path.GetFullPath(Path.Combine(tempPath, effectivePath));
 
-                    if (string.IsNullOrEmpty(entry.Name)) // Es ist ein Verzeichnis
+                    if (!IsPathWithinDirectory(destinationPath, tempPath))
+                        throw new IOException("ZIP entry would extract outside the temp directory: " + entry.FullName);
+
+                    if (entry.FullName.EndsWith("/", StringComparison.Ordinal)
+                        || entry.FullName.EndsWith("\\", StringComparison.Ordinal)
+                        || string.IsNullOrEmpty(entry.Name))
                     {
                         Directory.CreateDirectory(destinationPath);
                         continue;
                     }
 
-                    Directory.CreateDirectory(Path.GetDirectoryName(destinationPath));
+                    string destinationDirectory = Path.GetDirectoryName(destinationPath);
+                    if (!string.IsNullOrEmpty(destinationDirectory))
+                        Directory.CreateDirectory(destinationDirectory);
                     entry.ExtractToFile(destinationPath, true);
                 }
             }
+        }
+
+        private static bool IsPathWithinDirectory(string path, string directory)
+        {
+            string directoryWithSeparator = Path.TrimEndingDirectorySeparator(directory)
+                + Path.DirectorySeparatorChar;
+            return path.StartsWith(directoryWithSeparator, StringComparison.Ordinal);
         }
 
         public void DeleteFolder()
