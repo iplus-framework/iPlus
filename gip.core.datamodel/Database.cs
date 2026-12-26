@@ -1872,7 +1872,7 @@ namespace gip.core.datamodel
             }
             if (acClass != null)
             {
-                _ACTypeCache.TryAdd(type, acClass);
+                _ACTypeCache.TryAdd(genericType, acClass);
 
                 ACClass result = null;
 
