@@ -155,6 +155,7 @@ namespace gip.core.layoutengine.avui
         public VBTextBox() : base()
         {
             this.Focusable = true;
+            AddHandler(InputElement.ContextRequestedEvent, OnContextRequested, RoutingStrategies.Bubble);
         }
 
         /// <summary>
@@ -1388,8 +1389,7 @@ namespace gip.core.layoutengine.avui
 
         public bool IsEnabledPaste()
         {
-            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
-            return clipboard?.TryGetTextAsync().Result != null && !this.IsReadOnly;
+            return CanPaste;
         }
 
         [ACMethodInteraction("", "en{'Undo'}de{'Rückgängig'}", (short)MISort.Undo, false)]
@@ -1434,11 +1434,10 @@ namespace gip.core.layoutengine.avui
                 if (VBContentPropertyInfo.IsNullable)
                 {
                     this.Text = null;
-                    // In Avalonia, we need to update the binding differently
-                    // This would need to be implemented
                     var b = BindingOperations.GetBindingExpressionBase(this, TextProperty);
                     if (b != null)
                         b.UpdateSource();
+                    UpdateControlMode();
                 }
                 else
                 {
@@ -1450,10 +1449,14 @@ namespace gip.core.layoutengine.avui
                     var b = BindingOperations.GetBindingExpressionBase(this, TextProperty);
                     if (b != null)
                         b.UpdateSource();
+                    UpdateControlMode();
                 }
             }
             else
+            {
                 base.Clear();
+                UpdateControlMode();
+            }
         }
 
         public bool IsEnabledClear()
@@ -1495,25 +1498,59 @@ namespace gip.core.layoutengine.avui
                     e.Handled = true;
                     return;
                 }
-                if (ContextACObject != null)
+                if (ContextACObject != null && BSOACComponent != null)
                 {
                     Point point = e.GetPosition(this);
-                    ACActionMenuArgs actionArgs = new ACActionMenuArgs(this, point.X, point.Y, Global.ElementActionType.ContextMenu);
-                    BSOACComponent.ACAction(actionArgs);
-                    if (actionArgs.ACMenuItemList != null && actionArgs.ACMenuItemList.Any())
-                    {
-                        VBContextMenu vbContextMenu = new VBContextMenu(this, actionArgs.ACMenuItemList);
-                        ContextMenu = vbContextMenu;
-                        //@ihrastinski NOTE: Remote desktop context menu problem - added placement target
-                        if (vbContextMenu.PlacementTarget == null)
-                             vbContextMenu.PlacementTarget = this;
-                        vbContextMenu.Closed += (s, args) => { this.ContextMenu = null; };
-                        ContextMenu.Open();
-                    }
+                    TryOpenContextMenu(point);
                     e.Handled = true;
                 }
             }
             base.OnPointerReleased(e);
+        }
+
+        private void OnContextRequested(object sender, ContextRequestedEventArgs e)
+        {
+            if (e.Handled)
+                return;
+
+            if (DisableContextMenu)
+            {
+                e.Handled = true;
+                return;
+            }
+
+            if (ContextACObject == null || BSOACComponent == null)
+                return;
+
+            Point point;
+            if (!e.TryGetPosition(this, out point))
+                point = new Point();
+
+            TryOpenContextMenu(point);
+            e.Handled = true;
+        }
+
+        private bool TryOpenContextMenu(Point point)
+        {
+            if (ContextMenu is VBContextMenu { IsOpen: true })
+                return true;
+
+            ACActionMenuArgs actionArgs = new ACActionMenuArgs(this, point.X, point.Y, Global.ElementActionType.ContextMenu);
+            BSOACComponent.ACAction(actionArgs);
+            if (actionArgs.ACMenuItemList == null || !actionArgs.ACMenuItemList.Any())
+                return false;
+
+            VBContextMenu vbContextMenu = new VBContextMenu(this, actionArgs.ACMenuItemList);
+            ContextMenu = vbContextMenu;
+            if (vbContextMenu.PlacementTarget == null)
+                vbContextMenu.PlacementTarget = this;
+            vbContextMenu.Closed += (s, args) =>
+            {
+                if (ReferenceEquals(ContextMenu, vbContextMenu))
+                    ContextMenu = null;
+            };
+            ContextMenu.Open();
+            return true;
         }
 
         //protected override void OnAccessKey(RoutedEventArgs e)
@@ -1543,39 +1580,40 @@ namespace gip.core.layoutengine.avui
             this.SelectionStart = position;
         }
 
-        private void TextBox_Paste(object sender, Avalonia.Labs.Input.ExecutedRoutedEventArgs e)
+        private async void TextBox_Paste(object sender, Avalonia.Labs.Input.ExecutedRoutedEventArgs e)
         {
+            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+            if (clipboard == null)
+                return;
+
+            string text = await clipboard.TryGetTextAsync();
+            if (string.IsNullOrEmpty(text))
+                return;
+
+            text = text.Trim();
+            if (string.IsNullOrEmpty(text))
+                return;
+
             MaskedTextProvider provider = MaskProvider;
             if (provider != null)
             {
                 int position = this.SelectionStart;
-
-                var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
-                var text = clipboard?.TryGetTextAsync().Result?.Trim();
-                if (!string.IsNullOrEmpty(text))
-                {
-                    provider.Set(text);
-                    UpdateText(provider, position);
-                }
+                provider.Set(text);
+                UpdateText(provider, position);
             }
             else
             {
-                var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
-                var pastText = clipboard?.TryGetTextAsync().Result?.Trim();
-                if (!string.IsNullOrEmpty(pastText))
+                if (string.IsNullOrEmpty(this.Text))
                 {
-                    if (string.IsNullOrEmpty(this.Text))
-                    {
-                        this.Text = pastText;
-                    }
-                    else
-                    {
-                        string pre = this.SelectionStart > 0 ? this.Text.Substring(0, this.SelectionStart) : "";
-                        string post = this.Text.Substring(this.SelectionStart + (this.SelectionEnd - this.SelectionStart));
-                        this.Text = pre + pastText + post;
-                        this.SelectionStart = (pre + pastText).Length;
-                        this.SelectionEnd = this.SelectionStart;
-                    }
+                    this.Text = text;
+                }
+                else
+                {
+                    string pre = this.SelectionStart > 0 ? this.Text.Substring(0, this.SelectionStart) : "";
+                    string post = this.Text.Substring(this.SelectionStart + (this.SelectionEnd - this.SelectionStart));
+                    this.Text = pre + text + post;
+                    this.SelectionStart = (pre + text).Length;
+                    this.SelectionEnd = this.SelectionStart;
                 }
             }
         }

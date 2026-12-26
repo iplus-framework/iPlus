@@ -166,6 +166,23 @@ namespace gip.core.layoutengine.avui
         {
             AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
             AddHandler(PointerReleasedEvent, OnMouseDownOutsideCapturedElement, RoutingStrategies.Tunnel);
+            AddHandler(InputElement.ContextRequestedEvent, OnContextRequested, RoutingStrategies.Bubble);
+        }
+
+        private Interactive _ContextMenuRoot;
+
+        protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+        {
+            base.OnAttachedToVisualTree(e);
+            _ContextMenuRoot = VisualRoot as Interactive;
+            _ContextMenuRoot?.AddHandler(InputElement.PointerReleasedEvent, OnRootPointerReleased, RoutingStrategies.Tunnel);
+        }
+
+        protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+        {
+            _ContextMenuRoot?.RemoveHandler(InputElement.PointerReleasedEvent, OnRootPointerReleased);
+            _ContextMenuRoot = null;
+            base.OnDetachedFromVisualTree(e);
         }
 
         /// <summary>
@@ -836,33 +853,70 @@ namespace gip.core.layoutengine.avui
         /// Handles the OnPointerReleased event for context menu.
         /// </summary>
         /// <param name="e">The event arguments.</param>
-        protected override void OnPointerReleased(PointerReleasedEventArgs e)
+        private void OnRootPointerReleased(object sender, PointerReleasedEventArgs e)
         {
-            if (e.InitialPressMouseButton == MouseButton.Right)
+            if (e.Handled || e.InitialPressMouseButton != MouseButton.Right || !IsVisible)
+                return;
+
+            Point point = e.GetPosition(this);
+            if (point.X < 0 || point.Y < 0 || point.X >= Bounds.Width || point.Y >= Bounds.Height)
+                return;
+
+            if (DisableContextMenu)
             {
-                if (DisableContextMenu)
-                {
-                    e.Handled = true;
-                    return;
-                }
-                if (ContextACObject != null)
-                {
-                    Point point = e.GetPosition(this);
-                    ACActionMenuArgs actionArgs = new ACActionMenuArgs(this, point.X, point.Y, Global.ElementActionType.ContextMenu);
-                    BSOACComponent.ACAction(actionArgs);
-                    if (actionArgs.ACMenuItemList != null && actionArgs.ACMenuItemList.Any())
-                    {
-                        VBContextMenu vbContextMenu = new VBContextMenu(this, actionArgs.ACMenuItemList);
-                        ContextMenu = vbContextMenu;
-                        if (vbContextMenu.PlacementTarget == null)
-                            vbContextMenu.PlacementTarget = this;
-                        vbContextMenu.Closed += (s, args) => { this.ContextMenu = null; };
-                        ContextMenu.Open();
-                    }
-                    e.Handled = true;
-                }
+                e.Handled = true;
+                return;
             }
-            base.OnPointerReleased(e);
+
+            if (ContextACObject == null || BSOACComponent == null)
+                return;
+
+            TryOpenContextMenu(point);
+            e.Handled = true;
+        }
+
+        private void OnContextRequested(object sender, ContextRequestedEventArgs e)
+        {
+            if (e.Handled)
+                return;
+
+            if (DisableContextMenu)
+            {
+                e.Handled = true;
+                return;
+            }
+
+            if (ContextACObject == null || BSOACComponent == null)
+                return;
+
+            if (!e.TryGetPosition(this, out Point point))
+                point = new Point();
+
+            TryOpenContextMenu(point);
+            e.Handled = true;
+        }
+
+        private bool TryOpenContextMenu(Point point)
+        {
+            if (ContextMenu is VBContextMenu { IsOpen: true })
+                return true;
+
+            ACActionMenuArgs actionArgs = new ACActionMenuArgs(this, point.X, point.Y, Global.ElementActionType.ContextMenu);
+            BSOACComponent.ACAction(actionArgs);
+            if (actionArgs.ACMenuItemList == null || !actionArgs.ACMenuItemList.Any())
+                return false;
+
+            VBContextMenu vbContextMenu = new VBContextMenu(this, actionArgs.ACMenuItemList);
+            ContextMenu = vbContextMenu;
+            if (vbContextMenu.PlacementTarget == null)
+                vbContextMenu.PlacementTarget = this;
+            vbContextMenu.Closed += (s, args) =>
+            {
+                if (ReferenceEquals(ContextMenu, vbContextMenu))
+                    ContextMenu = null;
+            };
+            ContextMenu.Open();
+            return true;
         }
 
         /// <summary>
@@ -908,6 +962,7 @@ namespace gip.core.layoutengine.avui
             var b = BindingOperations.GetBindingExpressionBase(this, SelectedDateProperty);
             if (b != null)
                 b.UpdateSource();
+            UpdateControlMode();
         }
 
 
