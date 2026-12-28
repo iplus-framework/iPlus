@@ -326,6 +326,21 @@
         // ── Guard: suppress content-changed while we're actively setting content ──
         var _isSettingContent = false;
 
+        function setEditorContent(html) {
+            var bodyContent = extractBodyContent(html || '');
+
+            _isSettingContent = true;
+            try {
+                quill.setText('', Quill.sources.API);
+                quill.clipboard.dangerouslyPasteHTML(0, bodyContent);
+                return true;
+            } finally {
+                _isSettingContent = false;
+            }
+        }
+
+        window.setEditorContent = setEditorContent;
+
         // ── Message bridge: receive from C# ────────────────────
         window.addEventListener('message', function(event) {
             const msg = event.data;
@@ -334,17 +349,7 @@
             switch (msg.type) {
                 case 'setContent':
                     if (msg.html !== undefined) {
-                        var bodyContent = extractBodyContent(msg.html || '');
-                        
-                        // Prevent the text-change → content-changed → C# → setContent feedback loop.
-                        _isSettingContent = true;
-                        
-                        // Clear the editor, then paste the content.
-                        quill.setSelection(0, quill.getLength());
-                        quill.deleteText(0, quill.getLength(), Quill.sources.API);
-                        quill.clipboard.dangerouslyPasteHTML(0, bodyContent);
-                        
-                        _isSettingContent = false;
+                        setEditorContent(msg.html);
                     }
                     break;
 

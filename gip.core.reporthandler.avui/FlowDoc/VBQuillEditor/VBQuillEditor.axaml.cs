@@ -30,9 +30,11 @@ namespace gip.core.reporthandler.avui
         private bool _pageLoaded;
         private bool _navigationStarted;
         private bool _hasPushedInitialContent; // guards against dual SetContentToEditor calls
+        private bool _isApplyingEditorContent;
         private int _navigationCounter;
         private DateTime _lastMessageUtc = DateTime.MinValue;
         private readonly SemaphoreSlim _activateGate = new SemaphoreSlim(1, 1);
+        private readonly SemaphoreSlim _contentGate = new SemaphoreSlim(1, 1);
 
         /// <summary>
         /// Stores the original full Scryber HTML template (with DOCTYPE, head, etc.)
@@ -58,15 +60,6 @@ namespace gip.core.reporthandler.avui
         public VBQuillEditor()
         {
             InitializeComponent();
-            VBTextProperty.Changed.Subscribe(args =>
-            {
-                string newValue = args.NewValue.Value;
-                // When the initial full template arrives (from the binding), remember it.
-                if (IsFullHtmlDocument(newValue))
-                {
-                    _originalTemplate = newValue;
-                }
-            });
         }
 
         private void EnsureWebViewCreated()
@@ -110,12 +103,26 @@ namespace gip.core.reporthandler.avui
         {
             base.OnPropertyChanged(change);
 
+            if (change.Property == VBTextProperty)
+            {
+                string newValue = change.GetNewValue<string>();
+                if (IsFullHtmlDocument(newValue))
+                {
+                    _originalTemplate = newValue;
+                }
+
+                if (!_isApplyingEditorContent)
+                {
+                    _hasPushedInitialContent = false;
+                    _ = PushContentIfNeededAsync();
+                }
+            }
+
             if (change.Property == IsVisibleProperty && !change.GetNewValue<bool>())
             {
                 // When the hosting tab hides this control, the native page may be torn down.
                 // Reset flags so ActivateAsync forces a fresh navigation next time.
-                _pageLoaded = false;
-                _navigationStarted = false;
+                ResetNavigationState();
             }
         }
 
@@ -159,11 +166,7 @@ namespace gip.core.reporthandler.avui
             // Do not hard-cleanup here: tab switches trigger unload/load frequently.
             // A full reset here (especially Source = null) can destabilize the WebView bridge
             // after repeated cycles. We validate bridge health in ActivateAsync instead.
-            _isReady = false;
-            // Force a fresh navigate/handshake on next activation.
-            _pageLoaded = false;
-            _navigationStarted = false;
-            _hasPushedInitialContent = false;
+            ResetNavigationState();
 
             DestroyWebView();
         }
@@ -211,6 +214,7 @@ namespace gip.core.reporthandler.avui
                 await Task.Delay(25);
             }
 
+            ResetNavigationState();
             _navigationStarted = true;
             _navigationCounter++;
             string navUrl = $"file://{htmlPath.Replace('\\', '/')}?nav={_navigationCounter}&ts={DateTime.UtcNow.Ticks}";
@@ -218,19 +222,15 @@ namespace gip.core.reporthandler.avui
             _webView.Source = uri;
         }
 
-        private async void WebView_NavigationCompleted(object sender, WebViewNavigationCompletedEventArgs e)
+        private void WebView_NavigationCompleted(object sender, WebViewNavigationCompletedEventArgs e)
         {
+            if (!ReferenceEquals(sender, _webView) || !e.IsSuccess)
+                return;
+
+            // On GTK this event is raised at the Committed stage, before all scripts
+            // have necessarily executed. The current navigation is usable only after
+            // its JavaScript ready message reaches WebView_WebMessageReceived.
             _pageLoaded = true;
-
-            // Small delay to let Quill initialize
-            await Task.Delay(500);
-
-            // If we already had content, push it to the editor (but only once!)
-            if (!string.IsNullOrEmpty(VBText) && !_hasPushedInitialContent)
-            {
-                _hasPushedInitialContent = true;
-                await SetContentToEditor(VBText);
-            }
         }
 
         #endregion
@@ -255,7 +255,9 @@ namespace gip.core.reporthandler.avui
                         break;
 
                     case "ready":
+                        _pageLoaded = true;
                         _isReady = true;
+                        _ = PushContentIfNeededAsync();
                         break;
 
                     case "content-changed":
@@ -263,7 +265,15 @@ namespace gip.core.reporthandler.avui
                         string effectiveHtml = ReconstructFullDocument(html);
                         if (effectiveHtml != VBText)
                         {
-                            VBText = effectiveHtml;
+                            _isApplyingEditorContent = true;
+                            try
+                            {
+                                VBText = effectiveHtml;
+                            }
+                            finally
+                            {
+                                _isApplyingEditorContent = false;
+                            }
                         }
                         break;
                 }
@@ -375,29 +385,50 @@ namespace gip.core.reporthandler.avui
         /// Sets the editor content programmatically (called from C#).
         /// Does nothing if the page hasn't loaded yet.
         /// </summary>
-        private async Task SetContentToEditor(string html)
+        private async Task<bool> SetContentToEditor(string html)
         {
-            if (!_pageLoaded)
-                return;
+            if (!_pageLoaded || !_isReady)
+                return false;
 
             if (_webView == null)
-                return;
+                return false;
 
             try
             {
-                // Escape the HTML for safe embedding in a JSON string
                 string escapedHtml = JsonSerializer.Serialize(html);
-                string script = $@"
-                    (() => {{
-                        const msg = {{ type: 'setContent', html: {escapedHtml} }};
-                        window.dispatchEvent(new MessageEvent('message', {{ data: msg }}));
-                    }})();
-                ";
+                string script = $"window.setEditorContent({escapedHtml});";
                 await InvokeScriptWithTimeoutAsync(script, 2000, "SetContentToEditor");
+                return true;
             }
             catch (Exception ex)
             {
                 this.Root()?.Messages.LogException("VBQuillEditor", nameof(SetContentToEditor), ex);
+                return false;
+            }
+        }
+
+        private async Task PushContentIfNeededAsync()
+        {
+            if (!_pageLoaded || !_isReady || _hasPushedInitialContent)
+                return;
+
+            await _contentGate.WaitAsync();
+            try
+            {
+                if (!_pageLoaded || !_isReady || _hasPushedInitialContent)
+                    return;
+
+                string html = VBText;
+                _hasPushedInitialContent = true;
+                bool succeeded = await SetContentToEditor(html);
+                if (!succeeded || VBText != html)
+                {
+                    _hasPushedInitialContent = false;
+                }
+            }
+            finally
+            {
+                _contentGate.Release();
             }
         }
 
@@ -442,22 +473,22 @@ namespace gip.core.reporthandler.avui
 
             try
             {
-            if (!_pageLoaded)
+            if (!_isReady)
             {
                 await NavigateToEditor();
-                for (var i = 0; i < 120 && !_pageLoaded; i++)
+                for (var i = 0; i < 120 && !_isReady; i++)
                 {
                     await Task.Delay(50);
                 }
 
-                if (!_pageLoaded)
+                if (!_isReady)
                 {
                     await ForceReloadAsync();
                 }
             }
 
             // Verify JS -> C# message bridge; if broken, force one hard reload.
-            if (_pageLoaded)
+            if (_pageLoaded && !_isReady)
             {
                 bool bridgeReady = await EnsureBridgeReadyAsync();
                 if (!bridgeReady)
@@ -466,13 +497,9 @@ namespace gip.core.reporthandler.avui
                 }
             }
 
-            if (_pageLoaded && !string.IsNullOrEmpty(VBText) && !_hasPushedInitialContent)
-            {
-                _hasPushedInitialContent = true;
-                await SetContentToEditor(VBText);
-            }
+            await PushContentIfNeededAsync();
 
-            if (_pageLoaded)
+            if (_isReady)
             {
                 await FocusEditor();
             }
@@ -498,21 +525,12 @@ namespace gip.core.reporthandler.avui
         /// </summary>
         private async Task<bool> EnsureBridgeReadyAsync()
         {
-            if (!_pageLoaded)
+            if (!_pageLoaded || _webView == null)
                 return false;
 
-            // If we just received any JS message, treat bridge as alive.
-            if (_lastMessageUtc != DateTime.MinValue)
-            {
-                double recentMs = (DateTime.UtcNow - _lastMessageUtc).TotalMilliseconds;
-                if (recentMs >= 0 && recentMs <= 2500)
-                {
-                    _isReady = true;
-                    return true;
-                }
-            }
+            if (_isReady)
+                return true;
 
-            _isReady = false;
             DateTime pingStartUtc = DateTime.UtcNow;
 
             try
@@ -567,10 +585,6 @@ namespace gip.core.reporthandler.avui
         /// </summary>
         private async Task ForceReloadAsync()
         {
-            _pageLoaded = false;
-            _navigationStarted = false;
-            _isReady = false;
-
             try
             {
                 if (_webView != null)
@@ -584,20 +598,26 @@ namespace gip.core.reporthandler.avui
             await Task.Delay(50);
             await NavigateToEditor();
 
-            for (var i = 0; i < 120 && !_pageLoaded; i++)
+            for (var i = 0; i < 120 && !_isReady; i++)
             {
                 await Task.Delay(50);
             }
 
-            if (!_pageLoaded)
+            if (!_isReady)
             {
                 return;
             }
 
-            if (_pageLoaded)
-            {
-                await EnsureBridgeReadyAsync();
-            }
+            await EnsureBridgeReadyAsync();
+        }
+
+        private void ResetNavigationState()
+        {
+            _isReady = false;
+            _pageLoaded = false;
+            _navigationStarted = false;
+            _hasPushedInitialContent = false;
+            _lastMessageUtc = DateTime.MinValue;
         }
 
         #endregion
@@ -666,9 +686,7 @@ namespace gip.core.reporthandler.avui
 
         private void Cleanup()
         {
-            _isReady = false;
-            _pageLoaded = false;
-            _navigationStarted = false;
+            ResetNavigationState();
             if (_webView != null)
                 _webView.Source = null;
         }

@@ -1240,6 +1240,7 @@ In business objects, ACQueryDefinitions are stateful because each business objec
 
             this.EntitySQL_FromEdit = from.EntitySQL_FromEdit;
             this._EntitySQL_FromItems = from._EntitySQL_FromItems;
+            this._SQLParameters = from._SQLParameters;
         }
 
         private void CopyFilterList(BindingList<ACFilterItem> source, BindingList<ACFilterItem> target)
