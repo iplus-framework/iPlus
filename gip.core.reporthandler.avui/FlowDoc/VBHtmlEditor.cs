@@ -121,7 +121,7 @@ namespace gip.core.reporthandler.avui
                 if (installation == null)
                     return false;
 
-                string scopeName = ResolveHtmlScopeName(registryOptions);
+                string scopeName = ResolveScryberScopeName(registryOptions);
                 MethodInfo setGrammarMethod = installation.GetType().GetMethod("SetGrammar", new[] { typeof(string) });
                 setGrammarMethod?.Invoke(installation, new object[] { scopeName });
 
@@ -141,17 +141,21 @@ namespace gip.core.reporthandler.avui
             }
         }
 
-        private static string ResolveHtmlScopeName(object registryOptions)
+        private static string ResolveScryberScopeName(object registryOptions)
         {
             if (registryOptions == null)
-                return "text.html.basic";
+                return "text.html.handlebars";
 
             Type optionsType = registryOptions.GetType();
             MethodInfo getLanguageByExtension = optionsType.GetMethod("GetLanguageByExtension", new[] { typeof(string) });
             MethodInfo getScopeByLanguageId = optionsType.GetMethod("GetScopeByLanguageId", new[] { typeof(string) });
 
             if (getLanguageByExtension == null || getScopeByLanguageId == null)
-                return "text.html.basic";
+                return "text.html.handlebars";
+
+            string handlebarsScope = getScopeByLanguageId.Invoke(registryOptions, new object[] { "handlebars" }) as string;
+            if (!string.IsNullOrWhiteSpace(handlebarsScope))
+                return handlebarsScope;
 
             object language = getLanguageByExtension.Invoke(registryOptions, new object[] { ".html" })
                 ?? getLanguageByExtension.Invoke(registryOptions, new object[] { ".htm" });
