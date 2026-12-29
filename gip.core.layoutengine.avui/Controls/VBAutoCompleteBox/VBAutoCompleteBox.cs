@@ -27,7 +27,6 @@ namespace gip.core.layoutengine.avui
         private string _rootBindingSegment;
         private bool _isRootRebindQueued;
         private object _lastObservedRootValue;
-
         // VBContent Interface Properties backing fields
         string _DataChilds;
         protected bool _Initialized = false;
@@ -559,7 +558,6 @@ namespace gip.core.layoutengine.avui
             
             // Get the selecting items control from the template
             _selectingItemsControl = e.NameScope.Find<ListBox>("PART_SelectingItemsControl");
-            
             InitVBControl();
         }
 
@@ -736,6 +734,16 @@ namespace gip.core.layoutengine.avui
             {
                 OnSelectedItemChanged(e.AddedItems[0]);
             }
+        }
+
+        private void QueueSelectionCommit()
+        {
+            if (BSOACComponent == null || string.IsNullOrEmpty(OnVBAutoCompleteItemSelected))
+                return;
+
+            IACBSO bso = BSOACComponent;
+            string command = OnVBAutoCompleteItemSelected;
+            Dispatcher.UIThread.Post(() => bso.ACUrlCommand(command, null), DispatcherPriority.Background);
         }
 
         protected void InitStateChanged()
@@ -927,14 +935,8 @@ namespace gip.core.layoutengine.avui
                 }
             }
 
-            // Only notify the BSO when an item is actually selected. The view can be
-            // cleared while the drop-down still holds a selection, which raises a
-            // deselection event - the BSO callback should not run for that.
-            if (BSOACComponent != null && !string.IsNullOrEmpty(OnVBAutoCompleteItemSelected)
-                && SelectionAdapter?.SelectedItem != null)
-            {
-                BSOACComponent.ACUrlCommand(OnVBAutoCompleteItemSelected, null);
-            }
+            if (e.AddedItems.Count == 1)
+                QueueSelectionCommit();
         }
 
         #endregion

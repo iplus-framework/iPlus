@@ -39,6 +39,7 @@ namespace gip.core.layoutengine.avui
 
 
         Point _PointerOffset;
+        bool _IsLeftPointerPressed;
         bool _NewRow = false;
         int _NewRowInsertIndex;
         TextBox _PART_TextBox;
@@ -421,19 +422,26 @@ namespace gip.core.layoutengine.avui
         /// Handles the OnPreviewMouseLeftButtonDown event.
         /// </summary>
         /// <param name="e">The event arguments.</param>
+        protected override void OnPointerPressed(PointerPressedEventArgs e)
+        {
+            if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+            {
+                _IsLeftPointerPressed = true;
+                _PointerOffset = e.GetPosition(this);
+                e.Pointer.Capture(this);
+                this.ZIndex = 2;
+            }
+
+            base.OnPointerPressed(e);
+        }
+
         protected override void OnPointerReleased(PointerReleasedEventArgs e)
         {
-            if (e.InitialPressMouseButton == MouseButton.Left)
+            if (e.InitialPressMouseButton == MouseButton.Left && _IsLeftPointerPressed)
             {
-                // If Preview:
-                if (e.Route == RoutingStrategies.Tunnel)
+                if (e.Pointer.Captured == this || e.Route != RoutingStrategies.Tunnel)
                 {
-                    _PointerOffset = e.GetPosition(this);
-                    e.Pointer.Capture(this);
-                    this.ZIndex = 2;
-                }
-                else
-                {
+                    _IsLeftPointerPressed = false;
                     if (e.Pointer.Captured == this)
                         e.Pointer.Capture(null);
                     if (Math.Abs(Margin.Bottom) <= 3 && Math.Abs(Margin.Top) <= 3 && Math.Abs(Margin.Left) <= 3 && Math.Abs(Margin.Right) <= 3)
@@ -481,6 +489,12 @@ namespace gip.core.layoutengine.avui
             base.OnPointerReleased(e);
         }
 
+        protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+        {
+            _IsLeftPointerPressed = false;
+            this.ZIndex = 1;
+            base.OnPointerCaptureLost(e);
+        }
 
         protected override void OnPointerMoved(PointerEventArgs e)
         {
