@@ -137,7 +137,7 @@ namespace gip.core.media
         /// Selected property for string
         /// </summary>
         /// <value>The selected Image</value>
-        [ACPropertySelected(9999, "Image", "en{'TODO: Image'}de{'TODO: Image'}")]
+        [ACPropertySelected(9999, "Image", "en{'Selected Image'}de{'Ausgewähltes Bild'}")]
         public MediaItemPresentation SelectedImage
         {
             get
@@ -185,7 +185,7 @@ namespace gip.core.media
         /// Selected property for string
         /// </summary>
         /// <value>The selected Document</value>
-        [ACPropertySelected(9999, "Document", "en{'TODO: Document'}de{'TODO: Document'}")]
+        [ACPropertySelected(9999, "Document", "en{'Selected Document'}de{'Ausgewähltes Dokument'}")]
         public MediaItemPresentation SelectedDocument
         {
             get
@@ -233,7 +233,7 @@ namespace gip.core.media
         /// Selected property for string
         /// </summary>
         /// <value>The selected Audio</value>
-        [ACPropertySelected(9999, "Audio", "en{'TODO: Audio'}de{'TODO: Audio'}")]
+        [ACPropertySelected(9999, "Audio", "en{'Selected Audio'}de{'Ausgewähltes Audio'}")]
         public MediaItemPresentation SelectedAudio
         {
             get
@@ -246,6 +246,7 @@ namespace gip.core.media
                 {
                     _SelectedAudio = value;
                     OnPropertyChanged();
+                    OnPropertyChanged($"{nameof(SelectedAudio)}\\{nameof(SelectedAudio.TempFilePath)}");
                 }
             }
         }
@@ -281,7 +282,7 @@ namespace gip.core.media
         /// Selected property for string
         /// </summary>
         /// <value>The selected Video</value>
-        [ACPropertySelected(9999, "Video", "en{'TODO: Video'}de{'TODO: Video'}")]
+        [ACPropertySelected(9999, "Video", "en{'Selected Video'}de{'Ausgewähltes Video'}")]
         public MediaItemPresentation SelectedVideo
         {
             get
@@ -294,6 +295,7 @@ namespace gip.core.media
                 {
                     _SelectedVideo = value;
                     OnPropertyChanged();
+                    OnPropertyChanged($"{nameof(SelectedVideo)}\\{nameof(SelectedVideo.TempFilePath)}");
                 }
             }
         }
@@ -557,7 +559,7 @@ namespace gip.core.media
         /// <summary>
         /// Exports the folder.
         /// </summary>
-        [ACMethodInfo("SetFilePath", "en{'...'}de{'...'}", 9999, false, false, true)]
+        [ACMethodInfo("SetFilePath", "en{'Select file'}de{'Datei auswählen'}", 9999, false, false, true)]
         public void SetFilePath()
         {
             if (!IsEnabledSetFilePath())
@@ -579,12 +581,12 @@ namespace gip.core.media
         /// <summary>
         /// Exports the folder.
         /// </summary>
-        [ACMethodInfo("SetFileThumbPath", "en{'...'}de{'...'}", 9999, false, false, true)]
+        [ACMethodInfo("SetFileThumbPath", "en{'Select thumbnail file'}de{'Vorschaubild auswählen'}", 9999, false, false, true)]
         public void SetFileThumbPath()
         {
             if (!IsEnabledSetFileThumbPath())
                 return;
-            string filePath = MediaController.OpenFileDialog(false, SelectedMediaItemPresentation.EditFilePath, true);
+            string filePath = MediaController.OpenFileDialog(false, SelectedMediaItemPresentation.EditThumbPath, true);
             if (!string.IsNullOrEmpty(filePath) && File.Exists(filePath))
             {
                 SelectedMediaItemPresentation.EditThumbPath = filePath;
@@ -629,14 +631,14 @@ namespace gip.core.media
         }
         public bool IsEnabledUploadFile()
         {
-            return SelectedMediaItemPresentation != null
+            return CurrentACObject != null
+                && SelectedMediaItemPresentation != null
                 && !string.IsNullOrEmpty(SelectedMediaItemPresentation.EditFilePath)
                 && File.Exists(SelectedMediaItemPresentation.EditFilePath)
                 && (!SelectedMediaItemPresentation.IsDefault ||
                     (
-
                         SelectedMediaItemPresentation.IsGenerateThumb ||
-                        (!string.IsNullOrEmpty(SelectedMediaItemPresentation.EditThumbPath) && File.Exists(SelectedMediaItemPresentation.EditFilePath))
+                        (!string.IsNullOrEmpty(SelectedMediaItemPresentation.EditThumbPath) && File.Exists(SelectedMediaItemPresentation.EditThumbPath))
                      )
                  );
         }
@@ -946,6 +948,9 @@ namespace gip.core.media
                     return true;
                 case nameof(Add):
                     Add();
+                    return true;
+                case nameof(IsEnabledAdd):
+                    result = IsEnabledAdd();
                     return true;
                 case nameof(Delete):
                     Delete();
