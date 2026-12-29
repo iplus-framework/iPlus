@@ -728,6 +728,10 @@ namespace gip.core.layoutengine.avui
  
         private void OnTopThumbDrag(object sender, VectorEventArgs e)
         {
+            if (!CanResize)
+                return;
+
+            SizeToContent = SizeToContent.Manual;
             if (this.MinHeight < 10)
                 this.MinHeight = 10;
             if (this.Height > this.MinHeight)
@@ -745,6 +749,9 @@ namespace gip.core.layoutengine.avui
 
         private void OnBottomThumbDrag(object sender, VectorEventArgs e)
         {
+            if (!CanResize)
+                return;
+
             SizeToContent = SizeToContent.Manual;
             if (this.MinHeight < 10)
                 this.MinHeight = 10;
@@ -760,6 +767,9 @@ namespace gip.core.layoutengine.avui
 
         private void OnLeftThumbDrag(object sender, VectorEventArgs e)
         {
+            if (!CanResize)
+                return;
+
             if (this.MinWidth < 10)
                 this.MinWidth = 10;
             if (this.Width > this.MinWidth)
@@ -777,6 +787,9 @@ namespace gip.core.layoutengine.avui
 
         private void OnRightThumbDrag(object sender, VectorEventArgs e)
         {
+            if (!CanResize)
+                return;
+
             if (this.MinWidth < 10)
                 this.MinWidth = 10;
             if (this.Width > this.MinWidth)

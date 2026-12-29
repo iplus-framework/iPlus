@@ -1377,6 +1377,7 @@ namespace gip.core.layoutengine.avui
         private async Task ShowVBDesignModalDialogAsync(IVBContent uiElementAsDataContent, Control uiElement, string acCaption)
         {
             VBWindowDialogRoot vbDialogRoot = new VBWindowDialogRoot(uiElementAsDataContent.ContextACObject, uiElement, this);
+            vbDialogRoot.CanResize = true;
             Window owner = vbDialogRoot.Owner as Window;
             if (vbDialogRoot.Owner == null)
             {
@@ -1415,12 +1416,12 @@ namespace gip.core.layoutengine.avui
             {
                 vbDialogRoot.Title = string.IsNullOrEmpty(acCaption) ? acClassDesign.ACCaption : acCaption;
                 if (acClassDesign.VisualHeight > 0)
+                {
                     vbDialogRoot.Height = acClassDesign.VisualHeight;
+                    vbDialogRoot.SizeToContent = SizeToContent.Manual;
+                }
                 if (acClassDesign.VisualWidth > 0)
                     vbDialogRoot.Width = acClassDesign.VisualWidth;
-
-                if (acClassDesign.VisualHeight > 0 || acClassDesign.VisualWidth > 0)
-                    vbDialogRoot.CanResize = false;
             }
 
             // Compensate dialog size for zoom scaling:

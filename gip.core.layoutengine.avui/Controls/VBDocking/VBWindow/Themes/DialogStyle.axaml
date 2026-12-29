@@ -152,8 +152,10 @@
         <Thumb x:Name="PART_BottomThumb" Grid.Column="1" Opacity="0.01" Cursor="SizeNorthSouth"/>
         <Thumb x:Name="PART_CornerBottomRightThumb" Grid.Column="2" Opacity="0.01" Cursor="SizeNorthWestSouthEast"/>
       </Grid>
-      <Thumb x:Name="PART_LeftThumb" DockPanel.Dock="Left" Width="5" Opacity="0.01" Cursor="SizeWestEast"/>
-      <Thumb x:Name="PART_RightThumb" DockPanel.Dock="Right" Width="5" Opacity="0.01" Cursor="SizeWestEast"/>
+      <Thumb x:Name="PART_LeftThumb" DockPanel.Dock="Left" Width="5"
+             Opacity="0.01" ZIndex="100" Background="Transparent" Cursor="SizeWestEast"/>
+      <Thumb x:Name="PART_RightThumb" DockPanel.Dock="Right" Width="5"
+             Opacity="0.01" ZIndex="100" Background="Transparent" Cursor="SizeWestEast"/>
       <!--<ContentControl DockPanel.Dock="Top" x:Name="PART_HeaderContainer" Theme="{StaticResource DialogVBDialogWindowHeader}"/>-->
       <Border x:Name="PART_PanelHeader" Height="22" 
                     DockPanel.Dock="Top"

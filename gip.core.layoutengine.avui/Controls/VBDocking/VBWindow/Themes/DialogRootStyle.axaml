@@ -180,8 +180,12 @@
         <Thumb x:Name="PART_BottomThumb" Grid.Column="1" Opacity="0.01" Cursor="SizeNorthSouth" Theme="{StaticResource ThumbStyle}"/>
         <Thumb x:Name="PART_CornerBottomRightThumb" Grid.Column="2" Opacity="0.01" Cursor="BottomRightCorner" Theme="{StaticResource ThumbStyle}"/>
       </Grid>
-      <Thumb x:Name="PART_LeftThumb" DockPanel.Dock="Left" Width="5" Opacity="0.01" Cursor="SizeWestEast"/>
-      <Thumb x:Name="PART_RightThumb" DockPanel.Dock="Right" Width="5" Opacity="0.01" Cursor="SizeWestEast"/>
+      <Thumb x:Name="PART_LeftThumb" DockPanel.Dock="Left" Width="5"
+             Opacity="0.01" Theme="{StaticResource ThumbStyle}"
+             ZIndex="100" Cursor="SizeWestEast"/>
+      <Thumb x:Name="PART_RightThumb" DockPanel.Dock="Right" Width="5"
+             Opacity="0.01" Theme="{StaticResource ThumbStyle}"
+             ZIndex="100" Cursor="SizeWestEast"/>
       <!--<ContentControl DockPanel.Dock="Top" x:Name="PART_HeaderContainer" Theme="{StaticResource DialogRootWindowHeader}"/>-->
       <Border x:Name="PART_PanelHeader" Height="22"
                     DockPanel.Dock="Top"
