@@ -88,6 +88,7 @@ namespace gip.core.datamodel
         public void DoPackage(string rootFolder, string subExportFolderName)
         {
             var arhiveDir = Path.Combine(rootFolder, subExportFolderName);
+            DeleteEmptyDirectories(arhiveDir);
             string destinationArchiveName = Path.Combine(rootFolder, subExportFolderName + ".zip");
             ZipFile.CreateFromDirectory(arhiveDir, destinationArchiveName, CompressionLevel.Optimal, true, Encoding.UTF8);
             Directory.Delete(arhiveDir, true);
@@ -547,6 +548,37 @@ namespace gip.core.datamodel
                 return false;
             }
             return true;
+        }
+
+        /// <summary>
+        /// Deletes all empty subdirectories below the given folder (a directory is empty if it contains no files in its whole subtree).
+        /// The given folder itself is never deleted.
+        /// </summary>
+        /// <param name="folderPath">The root folder to clean up.</param>
+        /// <returns>The number of deleted directories.</returns>
+        public static int DeleteEmptyDirectories(string folderPath)
+        {
+            int deletedCount = 0;
+            if (string.IsNullOrEmpty(folderPath) || !Directory.Exists(folderPath))
+                return deletedCount;
+
+            foreach (string subFolder in Directory.GetDirectories(folderPath))
+            {
+                deletedCount += DeleteEmptyDirectories(subFolder);
+                if (Directory.GetFileSystemEntries(subFolder).Length == 0)
+                {
+                    try
+                    {
+                        Directory.Delete(subFolder);
+                        deletedCount++;
+                    }
+                    catch (Exception)
+                    {
+                        // An empty folder that cannot be deleted must not abort the export.
+                    }
+                }
+            }
+            return deletedCount;
         }
 
         /// <summary>
