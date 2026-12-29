@@ -1129,13 +1129,33 @@ namespace gip.core.autocomponent
                 // Eintrag in Queue, Speicherung kann verzögert erfolgen.
                 ACClassTaskQueue.TaskQueue.Add(() =>
                     {
+                        ACProgram programInQueueContext = ACClassTaskQueue.TaskQueue.Context.ACProgram.Local
+                            .FirstOrDefault(c => c.ACProgramID == acProgram.ACProgramID);
+                        if (programInQueueContext == null)
+                            programInQueueContext = ACClassTaskQueue.TaskQueue.Context.ACProgram.Find(acProgram.ACProgramID);
+                        if (programInQueueContext == null)
+                            programInQueueContext = acProgram;
+
+                        ACProgramLog parentProgramLogInQueueContext = null;
+                        if (parentProgramLog != null)
+                        {
+                            parentProgramLogInQueueContext = ACClassTaskQueue.TaskQueue.Context.ACProgramLog.Local
+                                .FirstOrDefault(c => c.ACProgramLogID == parentProgramLog.ACProgramLogID);
+                            if (parentProgramLogInQueueContext == null)
+                                parentProgramLogInQueueContext = ACClassTaskQueue.TaskQueue.Context.ACProgramLog.Find(parentProgramLog.ACProgramLogID);
+                            if (parentProgramLogInQueueContext == null)
+                                parentProgramLogInQueueContext = parentProgramLog;
+                        }
+
+                        currentProgramLog.NewACProgramForQueue = programInQueueContext;
+                        currentProgramLog.NewParentACProgramLogForQueue = parentProgramLogInQueueContext;
 #if !DIAGNOSE
                         currentProgramLog.PublishToChangeTrackerInQueue();
 #endif
                         ACClassTaskQueue.TaskQueue.Context.ACProgramLog.Add(currentProgramLog);
-                        acProgram.ACProgramLog_ACProgram.Add(currentProgramLog);
-                        if (parentProgramLog != null)
-                            parentProgramLog.ACProgramLog_ParentACProgramLog.Add(currentProgramLog);
+                        programInQueueContext.ACProgramLog_ACProgram.Add(currentProgramLog);
+                        if (parentProgramLogInQueueContext != null)
+                            parentProgramLogInQueueContext.ACProgramLog_ParentACProgramLog.Add(currentProgramLog);
                         OnNewProgramLogAddedToQueue(acMethod, currentProgramLog);
                     }
                 );

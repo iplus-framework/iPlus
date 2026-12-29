@@ -1054,19 +1054,16 @@ namespace gip.core.autocomponent
                 if (acClassTaskValue == null)
                 {
                     IEnumerable<ACClassTaskValue> acClassTaskValues = null;
-                    if (contentTask.ACClassTaskValue_ACClassTask_IsLoaded)
-                        //|| contentTask.EntityState == System.Data.EntityState.Added)
-                        acClassTaskValues = contentTask.ACClassTaskValue_ACClassTask.ToList();
-                    else
+                    ACClassTaskQueue.TaskQueue.ProcessAction(() =>
                     {
-                        if (contentTask.EntityState != EntityState.Added)
+                        if (contentTask.EntityState != EntityState.Detached
+                            || contentTask.ACClassTaskValue_ACClassTask_IsLoaded)
                         {
-                            ACClassTaskQueue.TaskQueue.ProcessAction(() =>
-                            {
-                                acClassTaskValues = contentTask.ACClassTaskValue_ACClassTask.ToList();
-                            });
+                            ICollection<ACClassTaskValue> taskValues = contentTask.ACClassTaskValue_ACClassTask;
+                            if (taskValues != null)
+                                acClassTaskValues = taskValues.ToList();
                         }
-                    }
+                    });
                     acClassTaskValue = acClassTaskValues?.Where(c => c.ACClassPropertyID == ACType.ACTypeID).FirstOrDefault();
                     if (acClassTaskValue == null)
                     {

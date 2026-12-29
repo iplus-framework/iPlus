@@ -314,19 +314,16 @@ namespace gip.core.autocomponent
 #if !DIAGNOSE
                     // *** TASKPERFOPT NEW ***
                     IEnumerable<ACClassTaskValue> acClassTaskValues = null;
-                    if (  contentTask.ACClassTaskValue_ACClassTask_IsLoaded)
-                       //|| contentTask.EntityState == System.Data.EntityState.Added) // To unsafe, if paralelly ACClassTaskQueue is Saving
-                        acClassTaskValues = contentTask.ACClassTaskValue_ACClassTask.ToList();
-                    else
+                    ACClassTaskQueue.TaskQueue.ProcessAction(() =>
                     {
-                        if (contentTask.EntityState != EntityState.Added)
+                        if (contentTask.EntityState != EntityState.Detached
+                            || contentTask.ACClassTaskValue_ACClassTask_IsLoaded)
                         {
-                            ACClassTaskQueue.TaskQueue.ProcessAction(() =>
-                            {
-                                acClassTaskValues = contentTask.ACClassTaskValue_ACClassTask.ToList();
-                            });
+                            ICollection<ACClassTaskValue> taskValues = contentTask.ACClassTaskValue_ACClassTask;
+                            if (taskValues != null)
+                                acClassTaskValues = taskValues.ToList();
                         }
-                    }
+                    });
                     ACClassTaskValue acClassTaskValue = acClassTaskValues?.Where(c => c.ACClassPropertyID == thisACTypeID
                                             && c.VBUserID.HasValue
                                             && c.VBUserID == vbUserID).FirstOrDefault();

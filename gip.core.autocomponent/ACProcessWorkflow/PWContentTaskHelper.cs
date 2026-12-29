@@ -78,6 +78,44 @@ namespace gip.core.autocomponent
                     wfComponent.Content = acClassTask;
                     ACClassTaskQueue.TaskQueue.Add(() => 
                     {
+                        ACClassTask parentTaskInQueueContext = ACClassTaskQueue.TaskQueue.Context.ACClassTask.Local
+                            .FirstOrDefault(c => c.ACClassTaskID == parentTask.ACClassTaskID);
+                        if (parentTaskInQueueContext == null)
+                            parentTaskInQueueContext = ACClassTaskQueue.TaskQueue.Context.ACClassTask.Find(parentTask.ACClassTaskID);
+                        if (parentTaskInQueueContext == null)
+                            parentTaskInQueueContext = parentTask;
+
+                        ACProgram programInQueueContext = acProgram;
+                        if (programInQueueContext != null)
+                        {
+                            programInQueueContext = ACClassTaskQueue.TaskQueue.Context.ACProgram.Local
+                                .FirstOrDefault(c => c.ACProgramID == acProgram.ACProgramID)
+                                ?? ACClassTaskQueue.TaskQueue.Context.ACProgram.Find(acProgram.ACProgramID)
+                                ?? acProgram;
+                        }
+
+                        ACClassWF contentACClassWFInQueueContext = acClassTask.NewContentACClassWFForQueue;
+                        if (contentACClassWFInQueueContext != null)
+                        {
+                            contentACClassWFInQueueContext = ACClassTaskQueue.TaskQueue.Context.ACClassWF.Local
+                                .FirstOrDefault(c => c.ACClassWFID == contentACClassWFInQueueContext.ACClassWFID)
+                                ?? ACClassTaskQueue.TaskQueue.Context.ACClassWF.Find(contentACClassWFInQueueContext.ACClassWFID)
+                                ?? contentACClassWFInQueueContext;
+                        }
+
+                        ACClass taskTypeACClassInQueueContext = acClassTask.NewTaskTypeACClassForQueue;
+                        if (taskTypeACClassInQueueContext != null)
+                        {
+                            taskTypeACClassInQueueContext = ACClassTaskQueue.TaskQueue.Context.ACClass.Local
+                                .FirstOrDefault(c => c.ACClassID == taskTypeACClassInQueueContext.ACClassID)
+                                ?? ACClassTaskQueue.TaskQueue.Context.ACClass.Find(taskTypeACClassInQueueContext.ACClassID)
+                                ?? taskTypeACClassInQueueContext;
+                        }
+
+                        acClassTask.NewParentACClassTaskForQueue = parentTaskInQueueContext;
+                        acClassTask.NewACProgramForQueue = programInQueueContext;
+                        acClassTask.NewContentACClassWFForQueue = contentACClassWFInQueueContext;
+                        acClassTask.NewTaskTypeACClassForQueue = taskTypeACClassInQueueContext;
                         acClassTask.PublishToChangeTrackerInQueue();
                         ACClassTaskQueue.TaskQueue.Context.ACClassTask.Add(acClassTask); 
                     });

@@ -63,7 +63,20 @@ namespace gip.core.autocomponent
             _LastCallbackResult = null;
             _InCallback = false;
             _RepeatAfterCompleted = false;
+            using (ACMonitor.Lock(_20015_LockValue))
+            {
+                _TaskCallbackRequestIDsToIgnore = null;
+            }
             return await base.ACDeInit(deleteACClassTask);
+        }
+
+        public override void Recycle(IACObject content, IACObject parentACObject, ACValueList parameter, string acIdentifier = "")
+        {
+            using (ACMonitor.Lock(_20015_LockValue))
+            {
+                _TaskCallbackRequestIDsToIgnore = null;
+            }
+            base.Recycle(content, parentACObject, parameter, acIdentifier);
         }
 
         #endregion
@@ -140,6 +153,76 @@ namespace gip.core.autocomponent
             if (acPointEntry.State == PointProcessingState.Rejected)
                 return false;
             return true;
+        }
+
+        public bool HasActiveTaskInvocations
+        {
+            get
+            {
+                return GetActiveTaskInvocations().Any();
+            }
+        }
+
+        public int CountActiveTaskInvocations
+        {
+            get
+            {
+                return GetActiveTaskInvocations().Length;
+            }
+        }
+
+        private ACPointAsyncRMISubscrWrap<ACComponent>[] GetActiveTaskInvocations()
+        {
+            if (TaskSubscriptionPoint.LocalStorage == null)
+                return Array.Empty<ACPointAsyncRMISubscrWrap<ACComponent>>();
+
+            using (ACMonitor.Lock(TaskSubscriptionPoint.LockLocalStorage_20033))
+            {
+                return TaskSubscriptionPoint.LocalStorage
+                    .Where(c => c.State <= PointProcessingState.Accepted)
+                    .ToArray();
+            }
+        }
+
+        private HashSet<Guid> _TaskCallbackRequestIDsToIgnore = null;
+
+        protected void IgnoreActiveTaskCallbacks()
+        {
+            ACPointAsyncRMISubscrWrap<ACComponent>[] activeInvocations = GetActiveTaskInvocations();
+            if (!activeInvocations.Any())
+                return;
+
+            using (ACMonitor.Lock(_20015_LockValue))
+            {
+                if (_TaskCallbackRequestIDsToIgnore == null)
+                    _TaskCallbackRequestIDsToIgnore = new HashSet<Guid>();
+                foreach (ACPointAsyncRMISubscrWrap<ACComponent> invocation in activeInvocations)
+                    _TaskCallbackRequestIDsToIgnore.Add(invocation.RequestID);
+            }
+        }
+
+        private bool ShouldIgnoreTaskCallback(IACTask taskEntry)
+        {
+            if (taskEntry == null)
+                return false;
+
+            using (ACMonitor.Lock(_20015_LockValue))
+            {
+                if (_TaskCallbackRequestIDsToIgnore == null
+                    || !_TaskCallbackRequestIDsToIgnore.Contains(taskEntry.RequestID))
+                {
+                    return false;
+                }
+
+                if (taskEntry.State == PointProcessingState.Deleted
+                    || taskEntry.State == PointProcessingState.Rejected)
+                {
+                    _TaskCallbackRequestIDsToIgnore.Remove(taskEntry.RequestID);
+                    if (_TaskCallbackRequestIDsToIgnore.Count == 0)
+                        _TaskCallbackRequestIDsToIgnore = null;
+                }
+                return true;
+            }
         }
 
         #endregion
@@ -439,9 +522,12 @@ namespace gip.core.autocomponent
             _InCallback = true;
             try
             {
+                IACTask taskEntry = wrapObject as IACTask;
+                if (ShouldIgnoreTaskCallback(taskEntry))
+                    return;
+
                 if (e != null)
                 {
-                    IACTask taskEntry = wrapObject as IACTask;
                     ACMethodEventArgs eM = e as ACMethodEventArgs;
                     _CurrentMethodEventArgs = eM;
                     if (taskEntry.State == PointProcessingState.Deleted /*&& taskEntry.InProcess*/)

@@ -1818,6 +1818,27 @@ namespace gip.core.autocomponent
 
         void ProjectWorkCycleR1sec_TryUnloadWF(object sender, EventArgs e)
         {
+            PWBaseNodeProcess[] nodesWithActiveTaskInvocations = FindChildComponents<PWBaseNodeProcess>(c => c is PWBaseNodeProcess)
+                .Where(c => c.HasActiveTaskInvocations)
+                .ToArray();
+            if (nodesWithActiveTaskInvocations.Any())
+            {
+                if (UnloadCounter < C_MaxUnloadCycles)
+                {
+                    UnloadCounter++;
+                    if (UnloadCounter == C_MaxUnloadCycles)
+                    {
+                        foreach (PWBaseNodeProcess node in nodesWithActiveTaskInvocations)
+                        {
+                            Messages.LogWarning(this.GetACUrl(), "ProjectWorkCycleR1sec_TryUnloadWF",
+                                                String.Format("WF-Node {0} still has {1} active task invocation(s). Unloading is deferred until all invocations have completed.",
+                                                                node.GetACUrl(), node.CountActiveTaskInvocations));
+                        }
+                    }
+                }
+                return;
+            }
+
             if (UnloadCounter <= C_MaxUnloadCycles)
             {
                 var activeNodes = FindChildComponents<PWBase>(c => c is PWBase).Where(c => c.CurrentACState != ACStateEnum.SMIdle);

@@ -151,18 +151,7 @@ namespace gip.core.autocomponent
         {
             get
             {
-                if (this.TaskSubscriptionPoint.LocalStorage == null)
-                    return false;
-                ACPointAsyncRMISubscrWrap<ACComponent>[] activeInvocations = null;
-                // Kann nicht beednet werden falls noch Sub-Workflows aktiv sind
-
-                using (ACMonitor.Lock(this.TaskSubscriptionPoint.LockLocalStorage_20033))
-                {
-                    activeInvocations = this.TaskSubscriptionPoint.LocalStorage.Where(c => c.State <= PointProcessingState.Accepted).ToArray();
-                }
-                if (activeInvocations == null || !activeInvocations.Any())
-                    return false;
-                return true;
+                return HasActiveTaskInvocations;
             }
         }
 
@@ -170,18 +159,9 @@ namespace gip.core.autocomponent
         {
             get
             {
-                if (this.TaskSubscriptionPoint.LocalStorage == null)
-                    return -1;
-                ACPointAsyncRMISubscrWrap<ACComponent>[] activeInvocations = null;
-                // Kann nicht beednet werden falls noch Sub-Workflows aktiv sind
-
-                using (ACMonitor.Lock(this.TaskSubscriptionPoint.LockLocalStorage_20033))
-                {
-                    activeInvocations = this.TaskSubscriptionPoint.LocalStorage.Where(c => c.State <= PointProcessingState.Accepted).ToArray();
-                }
-                if (activeInvocations == null || !activeInvocations.Any())
-                    return 0;
-                return activeInvocations.Count();
+                return TaskSubscriptionPoint.LocalStorage == null
+                    ? -1
+                    : CountActiveTaskInvocations;
             }
         }
 
@@ -211,7 +191,10 @@ namespace gip.core.autocomponent
         #region ACState
         public override void Reset()
         {
-            this.TaskSubscriptionPoint.UnSubscribe();
+            if (HasActiveSubworkflows)
+                IgnoreActiveTaskCallbacks();
+            else
+                TaskSubscriptionPoint.UnSubscribe();
             base.Reset();
         }
 

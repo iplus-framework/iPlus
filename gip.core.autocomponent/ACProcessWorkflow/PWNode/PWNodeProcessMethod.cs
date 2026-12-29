@@ -171,12 +171,19 @@ namespace gip.core.autocomponent
         {
             if (!_InCallback)
             {
-                PAProcessModule module = null;
-                if (ParentPWGroup != null)
-                    module = ParentPWGroup.AccessedProcessModule;
-                if (module != null)
+                if (HasActiveTaskInvocations)
                 {
-                    module.TaskInvocationPoint.ClearMyInvocations(this);
+                    IgnoreActiveTaskCallbacks();
+                }
+                else
+                {
+                    PAProcessModule module = null;
+                    if (ParentPWGroup != null)
+                        module = ParentPWGroup.AccessedProcessModule;
+                    if (module != null)
+                    {
+                        module.TaskInvocationPoint.ClearMyInvocations(this);
+                    }
                 }
             }
 
